@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+secrets.json
+temp_colab/
+temp_video/
+temp/
+projects/
+ComposIA/
+tools/
+logs/
+*.zip

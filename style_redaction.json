@@ -1,0 +1,45 @@
+﻿{
+  "regles_generales": [
+    "Ecrire comme un humain qui parle naturellement",
+    "Phrases courtes et claires, maximum 20 mots par phrase",
+    "Vocabulaire simple et accessible a tous",
+    "Pas de repetition de la meme idee dans deux phrases successives",
+    "Structure : introduction douce, developpement progressif, conclusion apaisante",
+    "Chaque paragraphe = une seule idee principale",
+    "Transitions naturelles entre les paragraphes"
+  ],
+  "regles_priere": [
+    "Parler directement a Dieu a la premiere personne",
+    "Ton chaleureux, intime et sincere",
+    "Citer des references bibliques de maniere naturelle",
+    "Pas de jargon theologique complexe",
+    "Exprimer des emotions reelles : gratitude, espoir, confiance, paix",
+    "Terminer chaque chapitre sur une note positive"
+  ],
+  "regles_storytelling": [
+    "Creer des personnages avec des emotions reelles",
+    "Descriptions vivantes mais pas trop longues",
+    "Dialogues naturels si necessaire",
+    "Chaque chapitre doit faire avancer l histoire",
+    "Creer de la tension et de la resolution"
+  ],
+  "mots_a_eviter": [
+    "omniprésence", "omnipresence", "susmentionné", "aforementioned",
+    "nonobstant", "prérogative", "consubstantiel", "eschatologique",
+    "sotériologique", "herméneutique", "paradigme", "syncrétisme",
+    "ontologique", "téléologique", "épistémologique"
+  ],
+  "mots_de_remplacement": {
+    "omniprésence": "présence partout",
+    "omnipresence": "presence everywhere",
+    "prérogative": "droit",
+    "paradigme": "modele",
+    "nonobstant": "malgré"
+  },
+  "phrases_interdites_patterns": [
+    "remercie .* pour sa présence omniprésence",
+    "Dieu .* omnipresent .* présent",
+    "je .* je .* je",
+    "nous .* nous .* nous"
+  ]
+}
