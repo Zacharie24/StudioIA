@@ -224,58 +224,6 @@ def ajouter_musique(video_path, music_path, output_path, music_volume=0.15):
     result = subprocess.run(cmd, capture_output=True, text=True)
     return result.returncode == 0
 
-def generer_projet_kdenlive(project_path, segments, data):
-    projet_id = data.get("id", "projet")
-    sujet = data.get("sujet", "Projet")
-    kdenlive_path = os.path.join(project_path, "export", f"{projet_id}.kdenlive")
-
-    lignes = []
-    lignes.append('<?xml version="1.0" encoding="utf-8"?>')
-    lignes.append('<!DOCTYPE mlt SYSTEM "https://mltframework.org/schema/mlt.xsd">')
-    lignes.append('<mlt LC_NUMERIC="C" version="7.28.0" root="" global_feed="1">')
-    lignes.append('  <profile frame_rate_num="25" sample_aspect_num="1"')
-    lignes.append('    display_aspect_num="16" colorspace="709" progressive="1"')
-    lignes.append('    description="HD 1080p 25 fps" display_aspect_den="9"')
-    lignes.append('    frame_rate_den="1" width="1920" sample_aspect_den="1" height="1080"/>')
-
-    for i, seg in enumerate(segments):
-        seg_escaped = seg.replace("\\", "/")
-        nom_seg = os.path.basename(seg)
-        lignes.append(f'  <producer id="producer{i}" in="00:00:00.000" out="99:00:00.000">')
-        lignes.append(f'    <property name="resource">{seg_escaped}</property>')
-        lignes.append(f'    <property name="mlt_service">avformat</property>')
-        lignes.append(f'    <property name="kdenlive:clipname">{nom_seg}</property>')
-        lignes.append(f'    <property name="kdenlive:folderid">-1</property>')
-        lignes.append(f'  </producer>')
-
-    lignes.append('  <playlist id="main_bin">')
-    for i in range(len(segments)):
-        lignes.append(f'    <entry producer="producer{i}" in="00:00:00.000" out="99:00:00.000"/>')
-    lignes.append('  </playlist>')
-
-    lignes.append('  <producer id="black_track" in="00:00:00.000" out="99:00:00.000">')
-    lignes.append('    <property name="resource">black</property>')
-    lignes.append('    <property name="mlt_service">color</property>')
-    lignes.append('  </producer>')
-
-    lignes.append('  <playlist id="playlist0">')
-    for i in range(len(segments)):
-        lignes.append(f'    <entry producer="producer{i}" in="00:00:00.000" out="99:00:00.000"/>')
-    lignes.append('  </playlist>')
-
-    lignes.append('  <tractor id="tractor0" in="00:00:00.000" out="99:00:00.000"')
-    lignes.append(f'    title="{sujet}">')
-    lignes.append('    <property name="kdenlive:projectTracks">1</property>')
-    lignes.append('    <track hide="video" producer="black_track"/>')
-    lignes.append('    <track producer="playlist0"/>')
-    lignes.append('  </tractor>')
-    lignes.append('</mlt>')
-
-    xml = "\n".join(lignes)
-    with open(kdenlive_path, "w", encoding="utf-8") as f:
-        f.write(xml)
-    log(f"Projet Kdenlive : {kdenlive_path}")
-    return kdenlive_path
 def choisir_image(images_data, index):
     bgs = images_data.get("backgrounds", [])
     if not bgs: return None

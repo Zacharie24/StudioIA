@@ -1,5 +1,6 @@
 ﻿import os, requests, zipfile, shutil
 from pathlib import Path
+from .api_keys import PEXELS_KEY, UNSPLASH_KEY
 
 def log(msg):
     print(f"[ASSETS] {msg}")

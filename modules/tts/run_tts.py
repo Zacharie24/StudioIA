@@ -1,6 +1,7 @@
 ﻿import json, os, sys, shutil, subprocess
 from pathlib import Path
 from datetime import datetime
+from .voix_config import VOIX_DISPONIBLES
 
 def log(msg):
     print(f"[TTS] {msg}")
@@ -47,13 +48,24 @@ def choisir_voix(voix_defaut="2"):
     )
     return VOIX_DISPONIBLES.get(choix, VOIX_DISPONIBLES[voix_defaut])
 
-def generer_chapitre_tts(ch_file, output_wav, moteur, voix, nom_projet):
+def get_tts_path():
+    """Get TTS external path from config.json"""
+    try:
+        config = lire_json("C:\\StudioIA\\config.json")
+        return config.get("tts_external_path", "C:\\tts-pentest")
+    except:
+        return "C:\\tts-pentest"
+
+def generer_chapitre_tts(ch_file, output_wav, moteur, voix, nom_projet, tts_path=None):
+    if tts_path is None:
+        tts_path = "C:\\tts-pentest"
+
     with open(ch_file, "r", encoding="utf-8") as f:
         texte = f.read()
 
     script_appel = f"""
 import sys
-sys.path.insert(0, r"C:\\tts-pentest")
+sys.path.insert(0, r"{tts_path}")
 from tts_total import initialiser_projet, generer_long_texte
 
 initialiser_projet("{nom_projet}")
@@ -70,11 +82,11 @@ print("RESULT:" + str(resultat))
     with open(script_tmp, "w", encoding="utf-8") as f:
         f.write(script_appel)
 
-    venv_python = r"C:\tts-pentest\venv\Scripts\python.exe"
+    venv_python = f"{tts_path}\\venv\\Scripts\\python.exe"
     result = subprocess.run(
         [venv_python, str(script_tmp)],
         capture_output=False,
-        cwd=r"C:\tts-pentest"
+        cwd=tts_path
     )
     return result.returncode == 0
 
@@ -126,7 +138,8 @@ def main():
         )
 
         # Chercher le fichier genere dans output de tts-pentest
-        tts_output = Path(f"C:/tts-pentest/zacharie_{data['id']}/output")
+        tts_path = get_tts_path()
+        tts_output = Path(f"{tts_path}/zacharie_{data['id']}/output")
         if tts_output.exists():
             wavs = list(tts_output.glob("*.wav"))
             srts = list(tts_output.glob("*.srt"))

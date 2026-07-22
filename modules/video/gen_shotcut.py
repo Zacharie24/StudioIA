@@ -140,7 +140,9 @@ def generer_mlt(project_path, auto=False):
             p = os.path.join(project_path, "audio", f"{ch_id}{ext}")
             if os.path.exists(p):
                 audio_path = p; break
-        if not audio_path: continue
+        if not audio_path:
+            log(f"  {ch_id} audio manquant")
+            continue
 
         srt_path = os.path.join(project_path, "audio", f"{ch_id}.srt")
         img_rel  = ch.get("image_file","")

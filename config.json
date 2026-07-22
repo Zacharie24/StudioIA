@@ -4,6 +4,7 @@
     "tts_engine":  "xtts",
     "tts_voice":  "vwa gra.wav",
     "tts_script_path":  "C:\\tts-pentest",
+    "tts_external_path": "C:\\tts-pentest",
     "ffmpeg_path":  "C:\\StudioIA\\tools\\ffmpeg\\ffmpeg.exe",
     "kdenlive_path":  "C:\\Program Files\\kdenlive\\bin\\kdenlive.exe",
     "penpot_url":  "http://localhost:9001",

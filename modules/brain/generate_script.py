@@ -24,11 +24,30 @@ def charger_regles_redaction():
 def get_prompt_chapitre(type_contenu, sujet, numero, total, titre, mots_cible, langue):
     mots_eviter, regles_gen = charger_regles_redaction()
 
+    # CONSIGNES LINGUISTIQUES STRICTES
+    if langue == "fr":
+        consigne_langue = """CRITICAL LANGUAGE RULE:
+- YOU MUST WRITE EXCLUSIVELY IN FRENCH
+- NEVER use English words or phrases
+- If you accidentally use English, correct it immediately
+- All text must be in French, period."""
+    else:
+        consigne_langue = """CRITICAL LANGUAGE RULE:
+- YOU MUST WRITE EXCLUSIVELY IN ENGLISH
+- NEVER use French words or phrases
+- If you accidentally use French, correct it immediately
+- All text must be in English, period."""
+
     if type_contenu == "priere":
         if langue == "en":
             return f"""You are a Protestant Christian author writing a prayer.
 Write chapter {numero} of {total} of a long Christian prayer about: "{sujet}"
 Chapter title: {titre}
+
+CRITICAL INSTRUCTION FOR CHAPTER 1:
+- Start with a STRONG HOOK: a surprising question, shocking statistic, or compelling anecdote
+- Make the first 3 sentences irresistible to keep viewers watching
+
 Rules:
 - Write ONLY in English
 - Exactly {mots_cible} words
@@ -41,6 +60,13 @@ Write directly:"""
             return f"""Tu es un auteur chretien protestant qui ecrit une priere.
 Ecris le chapitre {numero} sur {total} d'une longue priere chretienne sur : "{sujet}"
 Titre du chapitre : {titre}
+
+INSTRUCTION CRITIQUE POUR LE CHAPITRE 1:
+- Commence par une ACCROCHE FORTHE: une question surprenante, une statistique choc, ou une anecdote captivante
+- Fais en sorte que les 3 premieres phrases soient irresistibles pour garder les spectateurs attentifs
+
+{consigne_langue}
+
 Regles :
 - Ecris UNIQUEMENT en francais
 - Exactement {mots_cible} mots
@@ -55,6 +81,11 @@ Ecris directement :"""
             return f"""You are a professional storyteller and narrator.
 Write chapter {numero} of {total} of an engaging story about: "{sujet}"
 Chapter title: {titre}
+
+CRITICAL INSTRUCTION FOR CHAPTER 1:
+- Start with a STRONG HOOK: a surprising question, shocking fact, or compelling anecdote
+- Make the first 3 sentences irresistible to keep viewers watching
+
 Rules:
 - Write ONLY in English
 - Exactly {mots_cible} words
@@ -68,6 +99,13 @@ Write directly:"""
             return f"""Tu es un narrateur professionnel et conteur d'histoires.
 Ecris le chapitre {numero} sur {total} d'une histoire captivante sur : "{sujet}"
 Titre du chapitre : {titre}
+
+INSTRUCTION CRITIQUE POUR LE CHAPITRE 1:
+- Commence par une ACCROCHE FORTHE: une question surprenante, un fait choquant, ou une anecdote captivante
+- Fais en sorte que les 3 premieres phrases soient irresistibles pour garder les spectateurs attentifs
+
+{consigne_langue}
+
 Regles :
 - Ecris UNIQUEMENT en francais
 - Exactement {mots_cible} mots
@@ -84,6 +122,11 @@ Ecris directement :"""
             return f"""You are a professional content creator for YouTube.
 Write chapter {numero} of {total} of an engaging video script about: "{sujet}"
 Chapter title: {titre}
+
+CRITICAL INSTRUCTION FOR CHAPTER 1:
+- Start with a STRONG HOOK: a surprising question, shocking statistic, or compelling anecdote
+- Make the first 3 sentences irresistible to keep viewers watching
+
 Rules:
 - Write ONLY in English
 - Exactly {mots_cible} words
@@ -95,6 +138,13 @@ Write directly:"""
             return f"""Tu es un createur de contenu professionnel pour YouTube.
 Ecris le chapitre {numero} sur {total} d'un script video captivant sur : "{sujet}"
 Titre du chapitre : {titre}
+
+INSTRUCTION CRITIQUE POUR LE CHAPITRE 1:
+- Commence par une ACCROCHE FORTHE: une question surprenante, une statistique choc, ou une anecdote captivante
+- Fais en sorte que les 3 premieres phrases soient irresistibles pour garder les spectateurs attentifs
+
+{consigne_langue}
+
 Regles :
 - Ecris UNIQUEMENT en francais
 - Exactement {mots_cible} mots
@@ -164,12 +214,12 @@ def appeler_ollama(prompt, modele=None, temperature=0.8):
             "repeat_last_n": 128
         }
     })
-    return response.json()["response"]
+    return response.json()["response"], modele
 
 def generer_plan(sujet, nb_chapitres, type_contenu, langue):
     prompt = get_prompt_plan(type_contenu, sujet, nb_chapitres, langue)
     # Qwen2.5 pour le plan (meilleur en structure)
-    texte = appeler_ollama(prompt, modele="qwen2.5:7b", temperature=0.7)
+    texte, _ = appeler_ollama(prompt, modele="qwen2.5:7b", temperature=0.7)
     debut = texte.find("{")
     fin = texte.rfind("}") + 1
     return json.loads(texte[debut:fin])

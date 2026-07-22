@@ -156,15 +156,19 @@ def creer_thumbnail(project_path, data, style_key="6"):
 
     # Image fond
     if bgs:
-        bg_path = os.path.join(project_path, random.choice(bgs)["fichier"])
         try:
+            bg_path = os.path.join(project_path, random.choice(bgs)["fichier"])
             img = Image.open(bg_path).convert("RGBA")
-            img = img.resize((W,H), Image.LANCZOS)
+            # LANCZOS pour Pillow >=9, BILINEAR pour compatibilité
+            resize_method = getattr(Image, 'LANCZOS', Image.BILINEAR)
+            img = img.resize((W,H), resize_method)
             img = ImageEnhance.Brightness(img).enhance(0.5)
             img = ImageEnhance.Contrast(img).enhance(1.3)
-        except:
+        except Exception as e:
+            log(f"Erreur image fond: {e}, utilisation couleur par defaut")
             img = Image.new("RGBA", (W,H), style["gradient"][0]+(255,))
     else:
+        log("Aucune image disponible, utilisation couleur par defaut")
         img = Image.new("RGBA", (W,H), style["gradient"][0]+(255,))
 
     img = appliquer_gradient(img, style["gradient"][0], style["gradient"][1])

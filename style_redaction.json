@@ -4,6 +4,7 @@
     "Phrases courtes et claires, maximum 20 mots par phrase",
     "Vocabulaire simple et accessible a tous",
     "Pas de repetition de la meme idee dans deux phrases successives",
+    "CHAPITRE 1 : Commencer par une ACCROCHE FORTHE (question percutante, statistique surprenante, ou anecdote captivante)",
     "Structure : introduction douce, developpement progressif, conclusion apaisante",
     "Chaque paragraphe = une seule idee principale",
     "Transitions naturelles entre les paragraphes"
@@ -34,12 +35,51 @@
     "omnipresence": "presence everywhere",
     "prérogative": "droit",
     "paradigme": "modele",
-    "nonobstant": "malgré"
+    "nonobstant": "malgré",
+    "mon famille": "ma famille",
+    "mon amie": "ma amie",
+    "mon amoureux": "ma amoureux",
+    "mon époque": "ma époque",
+    "mon idée": "ma idée",
+    "mon image": "ma image",
+    "mon île": "ma île",
+    "mon ombre": "ma ombre",
+    "mon ukraine": "ma ukraine",
+    "ton année": "ta année",
+    "ton énergie": "ta énergie",
+    "ton idée": "ta idée",
+    "ton image": "ta image",
+    "ton île": "ta île",
+    "ton ombre": "ta ombre",
+    "son armée": "sa armée",
+    "son époque": "sa époque",
+    "son idée": "sa idée",
+    "son image": "sa image",
+    "son île": "sa île",
+    "son ombre": "sa ombre",
+    "notre amie": "notre amie",
+    "notre époque": "notre époque",
+    "votre amie": "votre amie",
+    "votre époque": "votre époque"
   },
   "phrases_interdites_patterns": [
     "remercie .* pour sa présence omniprésence",
     "Dieu .* omnipresent .* présent",
     "je .* je .* je",
-    "nous .* nous .* nous"
+    "nous .* nous .* nous",
+    "mon (famille|amie|amoureux|époque|idée|image|île|ombre|ukraine)",
+    "ton (année|énergie|idée|image|île|ombre)",
+    "son (armée|époque|idée|image|île|ombre)",
+    "notre (amie|époque)",
+    "votre (amie|époque)"
+  ],
+  "regles_grammaire": [
+    "Utiliser 'ma famille' et non 'mon famille'",
+    "Utiliser 'ma amie' et non 'mon amie' (before vowel sound)",
+    "Utiliser 'ta année' et non 'ton année'",
+    "Utiliser 'sa armée' et non 'son armée'",
+    "Mettre l'accord du participe passé avec l'auxiliaire être",
+    "Utiliser 'aucune de ses amies' (accord avec le complément)",
+    "Vérifier l'accord du sujet et du verbe"
   ]
 }

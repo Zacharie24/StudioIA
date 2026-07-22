@@ -1,8 +1,31 @@
-﻿import json, os, sys, requests, shutil, random
+﻿import json, os, sys, requests, shutil, random, gc, time
 from pathlib import Path
+from ..api_keys import PEXELS_KEY, UNSPLASH_KEY
 
-PEXELS_KEY  = "vqcrN5yPPpf36NjTtZNTUZL1vob7oVObozV9Bzy1nmZfK8tn2QXYuNBw"
-UNSPLASH_KEY = "AiEiBLBvKvNYRYkTwBcQOXwm_mE8AhcWp2EwPIAe3Pw"
+# Timeout pour les requêtes IA (évite les blocages)
+OLLAMA_TIMEOUT = 60
+
+def requete_avec_retry(url, json_data, max_retries=3, timeout=OLLAMA_TIMEOUT):
+    """
+    Effectue une requête HTTP avec retry et backoff exponentiel
+    Pour gérer les tempêtes ou surcharge de l'IA locale
+    """
+    derniere_erreur = None
+    for tentative in range(max_retries):
+        try:
+            r = requests.post(url, json=json_data, timeout=timeout)
+            r.raise_for_status()
+            return r
+        except requests.exceptions.RequestException as e:
+            derniere_erreur = e
+            if tentative < max_retries - 1:
+                # Backoff exponentiel: 1s, 2s, 4s
+                delai = 2 ** tentative
+                log(f"Tentative {tentative + 1}/{max_retries} échouée, attente {delai}s...")
+                time.sleep(delai)
+            else:
+                log(f"Toutes les tentatives ({max_retries}) ont échoué")
+    raise derniere_erreur
 
 def log(msg):
     print(f"[IMAGES] {msg}")
@@ -16,9 +39,14 @@ def ecrire_json(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 def generer_mots_cles(sujet, langue):
-    style = lire_json("C:\\StudioIA\\style_guide.json")
-    eviter = ", ".join(style.get("a_eviter", []))
-    privilegier = ", ".join(style.get("a_privilegier", []))
+    style = lire_json("C:\\StudioIA\\style_redaction.json")
+    eviter = ", ".join(style.get("mots_a_eviter", []))
+    # Create a privilege list from the new style format
+    privilegier_list = []
+    privilegier_list.extend(style.get("regles_generales", []))
+    privilegier_list.extend(style.get("regles_priere", []))
+    privilegier_list.extend(style.get("regles_storytelling", []))
+    privilegier = ", ".join(privilegier_list)
 
     prompt = f"""Tu es un expert en recherche d images pour YouTube.
 Sujet : "{sujet}"
@@ -30,38 +58,57 @@ Genere 5 mots-cles simples en anglais pour PNG/overlays.
 UNIQUEMENT JSON valide :
 {{"backgrounds": ["mot1","mot2","mot3","mot4","mot5","mot6","mot7","mot8","mot9","mot10"], "overlays": ["mot1","mot2","mot3","mot4","mot5"]}}"""
 
-    r = requests.post("http://localhost:11434/api/generate", json={
-        "model": "mistral", "prompt": prompt, "stream": False})
-    texte = r.json()["response"]
-    debut = texte.find("{")
-    fin = texte.rfind("}") + 1
-    return json.loads(texte[debut:fin])
+    try:
+        r = requete_avec_retry(
+            "http://localhost:11434/api/generate",
+            {"model": "mistral", "prompt": prompt, "stream": False}
+        )
+        texte = r.json()["response"]
+        debut = texte.find("{")
+        fin = texte.rfind("}") + 1
+        return json.loads(texte[debut:fin])
+    except Exception as e:
+        log(f"Erreur generation mots-cles: {e}")
+        return {"backgrounds": [], "overlays": []}
 
 def generer_nom(sujet, mot_cle, index, type_img, langue):
     prompt = f"""Sujet video : "{sujet}", langue : {langue}, mot-cle image : "{mot_cle}".
 Donne un nom de fichier descriptif en {langue}, sans espaces, sans accents, minuscules, underscores, max 4 mots.
 UNIQUEMENT le nom sans extension."""
-    r = requests.post("http://localhost:11434/api/generate", json={
-        "model": "mistral", "prompt": prompt, "stream": False})
-    nom = r.json()["response"].strip().lower()
-    nom = "".join(c for c in nom.replace(" ","_").replace("-","_") if c.isalnum() or c=="_")
-    return f"{type_img}_{index:02d}_{nom[:30]}"
+    try:
+        r = requete_avec_retry(
+            "http://localhost:11434/api/generate",
+            {"model": "mistral", "prompt": prompt, "stream": False}
+        )
+        nom = r.json()["response"].strip().lower()
+        nom = "".join(c for c in nom.replace(" ","_").replace("-","_") if c.isalnum() or c=="_")
+        return f"{type_img}_{index:02d}_{nom[:30]}"
+    except Exception as e:
+        log(f"Erreur generation nom: {e}")
+        return f"{type_img}_{index:02d}_img"
 
 def telecharger_pexels(mot_cle, dest_path):
     headers = {"Authorization": PEXELS_KEY}
     url = f"https://api.pexels.com/v1/search?query={mot_cle}&per_page=5&orientation=landscape"
     try:
         r = requests.get(url, headers=headers, timeout=15)
+        r.raise_for_status()
         data = r.json()
-        if data.get("photos"):
-            photo = random.choice(data["photos"][:5])
-            img_url = photo["src"]["large2x"]
-            img_r = requests.get(img_url, timeout=30)
-            with open(dest_path, "wb") as f:
-                f.write(img_r.content)
-            return True
-    except Exception as e:
+        photos = data.get("photos", [])
+        if photos:
+            # Sélection aléatoire mais vérifiée
+            photo = photos[random.randint(0, min(len(photos)-1, 4))]
+            img_url = photo.get("src", {}).get("large2x")
+            if img_url:
+                img_r = requests.get(img_url, timeout=30)
+                img_r.raise_for_status()
+                with open(dest_path, "wb") as f:
+                    f.write(img_r.content)
+                return True
+    except requests.exceptions.RequestException as e:
         log(f"Pexels erreur ({mot_cle}): {e}")
+    except Exception as e:
+        log(f"Pexels erreur inattendue ({mot_cle}): {e}")
     return False
 
 def telecharger_unsplash(mot_cle, dest_path):
@@ -69,16 +116,23 @@ def telecharger_unsplash(mot_cle, dest_path):
     headers = {"Authorization": f"Client-ID {UNSPLASH_KEY}"}
     try:
         r = requests.get(url, headers=headers, timeout=15)
+        r.raise_for_status()
         data = r.json()
-        if data.get("results"):
-            photo = random.choice(data["results"][:5])
-            img_url = photo["urls"]["full"]
-            img_r = requests.get(img_url, timeout=30)
-            with open(dest_path, "wb") as f:
-                f.write(img_r.content)
-            return True
-    except Exception as e:
+        results = data.get("results", [])
+        if results:
+            idx = random.randint(0, min(len(results)-1, 4))
+            photo = results[idx]
+            img_url = photo.get("urls", {}).get("full")
+            if img_url:
+                img_r = requests.get(img_url, timeout=30)
+                img_r.raise_for_status()
+                with open(dest_path, "wb") as f:
+                    f.write(img_r.content)
+                return True
+    except requests.exceptions.RequestException as e:
         log(f"Unsplash erreur ({mot_cle}): {e}")
+    except Exception as e:
+        log(f"Unsplash erreur inattendue ({mot_cle}): {e}")
     return False
 
 def telecharger_image(mot_cle, dest_path, source="aleatoire"):
@@ -92,6 +146,10 @@ def telecharger_image(mot_cle, dest_path, source="aleatoire"):
             if telecharger_unsplash(mot_cle, dest_path):
                 return True
     return False
+
+def nettoyer_memoire():
+    """Nettoyage mémoire après opérations lourdes"""
+    gc.collect()
 
 def main():
     project_path = sys.argv[1]

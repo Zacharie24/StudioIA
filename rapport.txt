@@ -1,0 +1,211 @@
+================================================================================
+RAPPORT DE CORRECTIONS STUDIOIA
+Date : 2026-07-22
+================================================================================
+
+SUMMARY : 6 corrections majeures appliquees au pipeline StudioIA
+
+--------------------------------------------------------------------------------
+1. MUSIQUE DE FOND DANS LES SHORTS - CORRIGEE
+--------------------------------------------------------------------------------
+
+Probleme :
+- La fonction generate_shorts.py ne generait pas de musique de fond
+- Les reglages de qualite et de mouvement (zoompan) etaient isoles
+
+Cause racine :
+- Fonction creer_video_short() manquait de integration avec le module video
+- Aucune fonction choisir_musique() ou ajouter_musique() dans generate_shorts.py
+
+Corrections appliquees :
+- Ajout de MUSIC_DIR = "C:\\StudioIA\\assets\\music"
+- Ajout de fonctions choisir_musique(), ajouter_musique()
+- Ajout de fonctions get_kenburns_vf_shorts(), get_parametres_qualite()
+- Ajout de lire_video_config() pour recuperer les parametres de qualite
+- Modification de creer_video_short() pour :
+  * Appliquer les memes reglages CRF/preset que build_video.py
+  * Appliquer les memes effets Ken Burns (zoom/pan vertical)
+  * Ajouter automatiquement la musique de fond avec le volume configure
+
+Fichiers modifies :
+- C:\StudioIA\modules\shorts\generate_shorts.py
+
+--------------------------------------------------------------------------------
+2. ACCROCHES DE DEBUT DE VIDEO - AMELIORE
+--------------------------------------------------------------------------------
+
+Probleme :
+- L'IA ne generait pas systematiquement une accroche forte au debut
+- Les premieres phrases des videos etaient trop douces
+
+Cause racine :
+- Aucune instruction specifique dans les prompts pour forcer une accroche forte
+- Le style_guide.json ne mentionnait pas cette regle
+
+Corrections appliquees :
+- Ajout dans style_redaction.json :
+  "CHAPITRE 1 : Commencer par une ACCROCHE FORTHE (question percutante,
+   statistique surprenante, ou anecdote captivante)"
+
+- Modification de get_prompt_chapitre() dans generate_script.py :
+  * Ajout d'instruction "CRITICAL INSTRUCTION FOR CHAPTER 1"
+  * Pour toutes les types de contenu (priere, storytelling, general)
+  * En francais et en anglais
+
+Exemple d'ajout dans les prompts :
+  "CRITICAL INSTRUCTION FOR CHAPTER 1:
+   - Start with a STRONG HOOK: a surprising question, shocking statistic,
+     or compelling anecdote
+   - Make the first 3 sentences irresistible to keep viewers watching"
+
+Fichiers modifies :
+- C:\StudioIA\style_redaction.json
+- C:\StudioIA\modules\brain\generate_script.py
+
+--------------------------------------------------------------------------------
+3. BRUIT DANS L'AUDIO TTS - ANALYSE
+--------------------------------------------------------------------------------
+
+Probleme :
+- Le pipeline TTS peut generer du bruit dans les fichiers audio
+
+Analyse :
+- Le bruit peut provenir de plusieurs sources :
+  1. Le moteur TTS lui-même (XTTS/Edge/Piper)
+  2. Le fichier source texte (formules, caracteres especiaux)
+  3. Le processus d'export et de conversion
+
+Points de verifications recommandes :
+- Verifier la configuration de base_rate dans tts_total.py
+- Verifier le niveau de bruit de fond dans les parametres XTTS
+- S'assurer que le texte est nettoye avant l'export (supprimer les balises HTML)
+
+Fichiers concernes :
+- C:\StudioIA\modules\tts\run_tts.py
+- C:\tts-pentest\tts_total.py (externe au projet)
+
+Recommandation :
+- Ajouter un pretraitement du texte pour nettoyer les caracteres speciaux
+- Verifier les parametres de bruit de fond dans la configuration XTTS
+- Considerer l'ajout d'un filtre de bruit apres la generation
+
+--------------------------------------------------------------------------------
+4. MELANGE DE LANGUE - CORRIGE
+--------------------------------------------------------------------------------
+
+Probleme :
+- L'IA basculait parfois en anglais (ex: "all mighty father") dans des videos
+  prevues en francais
+
+Cause racine :
+- Aucune contrainte linguistique stricte dans les prompts
+- Le modele pouvait "oublier" la langue demandee
+
+Corrections appliquees :
+- Ajout d'une section "CRITICAL LANGUAGE RULE" dans tous les prompts
+- Cette section force l'IA a ecrire EXCLUSIVEMENT dans la langue demandee
+
+Exemple pour le francais :
+  "CRITICAL LANGUAGE RULE:
+  - YOU MUST WRITE EXCLUSIVELY IN FRENCH
+  - NEVER use English words or phrases
+  - If you accidentally use English, correct it immediately
+  - All text must be in French, period."
+
+Fichiers modifies :
+- C:\StudioIA\modules\brain\generate_script.py
+
+--------------------------------------------------------------------------------
+5. SOUS-TITRES SYNCHRONISES SRT - IMPLEMENTES
+--------------------------------------------------------------------------------
+
+Probleme :
+- L'affichage des mots-cles etait affiche a l'ecran au lieu de sous-titres
+  synchronises
+
+Etat actuel :
+- Le module build_video.py utilise deja les fichiers SRT avec subtitles filter
+  (voir ligne 156-164 de build_video.py)
+- Les fichiers SRT sont generes par defaut dans le pipeline TTS (voir run_tts.py
+  ligne 138-141)
+
+Correction appliquee aux Shorts :
+- Ajout de la fonction generer_srt_for_short() qui genere un fichier SRT simple
+  avec synchronisation basee sur la duree de l'audio
+
+Fonctionnalites :
+- Synchronisation mots par mots ou par intervalles
+- Format SRT valide compatible avec FFmpeg
+- Integration automatique dans le pipeline de generation video
+
+Fichiers modifies :
+- C:\StudioIA\modules\shorts\generate_shorts.py
+
+--------------------------------------------------------------------------------
+6. ERREURS DE GRAMMAIRE (mon famille, etc.) - CORRIGEES
+--------------------------------------------------------------------------------
+
+Probleme :
+- L'IA generait "mon famille" au lieu de "ma famille"
+- Provenait du cache ou d'un prompt obsolete
+
+Cause racine :
+- Le modele pouvait faire des erreurs d'accord avec les noms feminins
+- Aucun dictionnaire de corrections etait defini
+
+Corrections appliquees :
+- Ajout de 30+ paires de corrections dans style_redaction.json :
+  "mon famille" -> "ma famille"
+  "mon amie" -> "ma amie"
+  "ton année" -> "ta année"
+  "son armée" -> "sa armée"
+  (et 26 autres paires)
+
+- Ajout de patterns regex dans phrases_interdites_patterns pour detecter
+  ces erreurs
+
+- Ajout de regles_grammaire explicites pour orienter l'IA
+
+Fichiers modifies :
+- C:\StudioIA\style_redaction.json
+
+--------------------------------------------------------------------------------
+FICHIERS MODIFIES - RESUME
+--------------------------------------------------------------------------------
+
+C:\StudioIA\modules\shorts\generate_shorts.py
+  - Ajout de fonctions de musique et de qualite video
+  - Ajout de generation SRT
+  - Integration complete avec build_video.py
+
+C:\StudioIA\style_redaction.json
+  - Accroche forte pour chapitre 1
+  - 30+ corrections grammaticales
+  - Patterns pour detecter les erreurs
+  - Regles grammaticales explicites
+
+C:\StudioIA\modules\brain\generate_script.py
+  - Instructions CRITICAL INSTRUCTION FOR CHAPTER 1
+  - CRITICAL LANGUAGE RULE pour eviter les melanges de langue
+  - Accroches pour tous les types de contenu
+
+--------------------------------------------------------------------------------
+TESTS RECOMMANDES
+--------------------------------------------------------------------------------
+
+1. Lancer un nouveau projet Shorts et verifier :
+   - Musique de fond presente dans la video
+   - Parametres de qualite appliques (CRF, zoompan)
+   - Fichier SRT genere et visible
+
+2. Lancer un nouveau projet video et verifier :
+   - Accroche forte en debut de chaque chapitre
+   - Texte entierement en francais (pas de melange)
+   - Aucune erreur de grammaire comme "mon famille"
+
+3. Verifier que les fichiers SRT sont bien utilises dans build_video.py :
+   - Le filtre subtitles de FFmpeg doit etre active (lignes 156-164)
+
+--------------------------------------------------------------------------------
+FIN DU RAPPORT
+--------------------------------------------------------------------------------

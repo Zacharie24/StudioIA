@@ -17,6 +17,12 @@ def nettoyer_intro_ia(texte):
 def main():
     project_path = sys.argv[1]
     ch_dir = Path(project_path) / "chapters"
+
+    if not ch_dir.exists():
+        print(f"Erreur : le dossier {ch_dir} n'existe pas.")
+        print("Le projet est peut-etre incomplet.")
+        sys.exit(1)
+
     corrections = 0
     for ch_file in sorted(ch_dir.glob("*.txt")):
         with open(ch_file, "r", encoding="utf-8") as f:

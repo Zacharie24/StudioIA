@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 secrets.json
+api_keys.json
 temp_colab/
 temp_video/
 temp/
