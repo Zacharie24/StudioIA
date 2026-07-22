@@ -1,0 +1,19 @@
+Avant toute chose : mon ordinateur a ete debranche puis eteint pendant que tu appliquais des corrections precedentes. Analyse l'etat actuel du projet, en particulier le nouveau fichier d'interface GUI que tu avais cree, pour detecter si des modifications sont restees incompletes ou incoherentes. Termine ce travail interrompu avant de continuer. Une fois cette verification faite, regle aussi les problemes suivants, un par un, sans t'arreter pour demander confirmation entre chaque etape :
+
+1. Interface GUI a ameliorer suite aux problemes rencontres : en utilisant le fichier GUI que tu as cree, identifie les problemes d'utilisation que je decris ci-dessous et ajoute les options necessaires directement dans cette interface.
+
+2. Shorts en anglais : j'ai genere 10 videos courtes avec l'option de creation de shorts, et l'une d'elles contient une phrase en anglais alors que tout doit etre en francais. Trouve pourquoi le modele de generation de script bascule parfois en anglais pour les shorts specifiquement et corrige le prompt pour forcer un francais systematique.
+
+3. Bruit et paroles incomprehensibles dans l'audio : certains shorts contiennent des sequences de bruit, comme des paroles insensees dans une langue inconnue. Identifie la source dans la chaine de generation TTS (probablement un artefact du modele de synthese vocale ou du texte source mal forme) et corrige-la.
+
+4. Volume de la musique de fond trop bas : ajoute dans l'interface GUI une option qui permet de gerer separement le volume de la voix et le volume de la musique de fond, avec des curseurs ou champs modifiables.
+
+5. Effets audio manquants : ajoute aussi dans cette meme interface la possibilite d'ajouter des effets audio comme la reverbe, le delay, et un egaliseur (EQ), pour rendre le rendu sonore plus realiste.
+
+6. Projet Shotcut non cree apres export : cree automatiquement un projet Shotcut (fichier .mlt) apres chaque exportation video, pour que je puisse le modifier manuellement ensuite si besoin.
+
+7. Pas de sous-titres dans les shorts : les videos courtes n'ont pas de sous-titres. Ajoute un systeme de sous-titres synchronises avec l'audio, en utilisant les fichiers SRT deja generes dans le pipeline.
+
+8. Generation de thumbnail a ameliorer : ameliore la qualite/pertinence de la generation automatique de thumbnail, et cree aussi un projet modifiable (par exemple un fichier de calque ou projet editable) pour que je puisse ajuster le thumbnail manuellement apres generation.
+
+Une fois toutes ces corrections terminees, mets a jour le fichier rapport.txt a la racine du projet (ou cree-le si absent) en resumant pour chaque point : ce qui a ete trouve comme cause, ce qui a ete change, et les fichiers modifies.

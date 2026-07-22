@@ -2,6 +2,14 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 
+# Fix pour imports relatifs quand exécuté directement
+try:
+    from .api_keys import PEXELS_KEY
+except ImportError:
+    parent_dir = Path(__file__).parent
+    sys.path.insert(0, str(parent_dir))
+    from api_keys import PEXELS_KEY
+
 def log(msg):
     print(f"[THUMB] {msg}")
 
@@ -26,8 +34,6 @@ STYLES = {
     "10": {"nom": "Aube nouvelle",    "gradient": [(50,20,20),(100,50,30)],   "titre": (255,240,200), "sous": (255,220,150), "accent": (255,180,80)},
     "11": {"nom": "Aleatoire",        "gradient": None, "titre": None, "sous": None, "accent": None},
 }
-
-PEXELS_KEY = "vqcrN5yPPpf36NjTtZNTUZL1vob7oVObozV9Bzy1nmZfK8tn2QXYuNBw"
 
 def charger_police(taille, gras=True):
     fonts = [

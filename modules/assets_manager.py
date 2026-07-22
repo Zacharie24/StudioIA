@@ -1,6 +1,13 @@
-﻿import os, requests, zipfile, shutil
+﻿import os, requests, zipfile, shutil, sys
 from pathlib import Path
-from .api_keys import PEXELS_KEY, UNSPLASH_KEY
+
+# Fix pour imports relatifs quand exécuté directement
+try:
+    from .api_keys import PEXELS_KEY, UNSPLASH_KEY
+except ImportError:
+    parent_dir = Path(__file__).parent
+    sys.path.insert(0, str(parent_dir))
+    from api_keys import PEXELS_KEY, UNSPLASH_KEY
 
 def log(msg):
     print(f"[ASSETS] {msg}")
@@ -35,8 +42,7 @@ IMAGES_SUPP = {
     "sunset_prayer":    "sunset prayer silhouette",
 }
 
-PEXELS_KEY   = "vqcrN5yPPpf36NjTtZNTUZL1vob7oVObozV9Bzy1nmZfK8tn2QXYuNBw"
-UNSPLASH_KEY = "AiEiBLBvKvNYRYkTwBcQOXwm_mE8AhcWp2EwPIAe3Pw"
+# API keys imported from api_keys.py (lines 5-10)
 
 def telecharger_polices():
     os.makedirs(FONTS_DIR, exist_ok=True)
