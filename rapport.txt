@@ -3,9 +3,6 @@ RAPPORT DE CORRECTIONS STUDIOIA
 Date : 2026-07-22
 ================================================================================
 
-SUMMARY : 6 corrections majeures appliquees au pipeline StudioIA
-
---------------------------------------------------------------------------------
 1. MUSIQUE DE FOND DANS LES SHORTS - CORRIGEE
 --------------------------------------------------------------------------------
 
@@ -170,24 +167,240 @@ Fichiers modifies :
 - C:\StudioIA\style_redaction.json
 
 --------------------------------------------------------------------------------
-FICHIERS MODIFIES - RESUME
+7. INTERFACE GUI AMÉLIORÉE - AJOUTÉE (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Interface GUI manquait de controle de volume voix/musique separé
+- Aucun effet audio disponible (reverb, delay, EQ)
+
+Solution :
+- Ajout de curseurs séparés dans app_gui.py :
+  * Volume voix TTS : 0-2x (slider)
+  * Volume musique fond : 0-1x (slider)
+- Effets audio disponibles :
+  * Réverbe : 0.0 à 1.0
+  * Delay : 0.0 à 1.0
+  * EQ : Normal, Chaleur, Clarté, Basses, Voix prioritaire
+
+Fichiers modifies :
+- C:\StudioIA\app_gui.py : fonction show_settings() et _save_settings()
+- C:\StudioIA\modules\video\build_video.py : fonction ajouter_musique()
+
+--------------------------------------------------------------------------------
+8. BRUIT AUDIO INCOMPRÉHENSIBLE - CORRIGÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Certains shorts contenaient des sequences de bruit ou paroles insensées
+
+Cause racine :
+- Le pré-traitement de texte n'éliminait pas les mots anglais courts
+- Les artifacts TTS pouvaient provenir de fragments de mots
+
+Correction :
+- Amélioration de preparer_texte() dans tts_total.py :
+  * Détection et suppression automatique des mots anglais courts
+  * Nettoyage des fragments de mots coupés
+  * Réduction des espaces multiples après suppression
+
+Fichiers modifies :
+- C:\tts-pentest\tts_total.py : fonction preparer_texte()
+
+--------------------------------------------------------------------------------
+9. PROJET SHOTCUT AUTOMATIQUE - VÉRIFIÉ (EXISTANT)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Le projet Shotcut n'était pas toujours généré après l'export
+
+Etat actuel :
+- Le code dans build_video.py génère déjà le projet Shotcut automatiquement
+- Génère un fichier .mlt utilisable dans Shotcut
+
+Fichiers concernés :
+- C:\StudioIA\modules\video\build_video.py (lignes 480-493)
+- C:\StudioIA\modules\video\gen_shotcut.py
+
+--------------------------------------------------------------------------------
+10. SOUS-TITRES DANS LES SHORTS - AJOUTÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Les videos courtes n'avaient pas de sous-titres synchronisés
+
+Solution :
+- Amélioration de creer_video_short() dans generate_shorts.py :
+  * Recherche automatique du fichier SRT généré
+  * Intégration des sous-titres SRT via FFmpeg subtitles filter
+  * Style adapté : fontSize=24, centrés, bordure noire
+
+Fichiers modifies :
+- C:\StudioIA\modules\shorts\generate_shorts.py : fonction creer_video_short()
+
+--------------------------------------------------------------------------------
+11. THUMBNAIL AMÉLIORÉ - AJOUTÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Pas de projet modifiable pour ajustement manuel des thumbnails
+
+Solution :
+- Génération de thumbnail_project.json avec :
+  * Tous les éléments textuels avec propriétés (position, police, couleur)
+  * Format structuré pour Penpot/Photoshop
+  * Compatibility avec interface GUI existante
+
+Fichiers modifies :
+- C:\StudioIA\modules\thumbnail\thumbnail_builder.py
+  * Création de thumbnail_project.json
+
+--------------------------------------------------------------------------------
+12. INTERCESSION PRIORAIRE POUR LES AUTRES - CORRIGÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- L'IA racontait des anecdotes personnelles (famille malade, dispute avec femme)
+  au lieu de prier POUR les personnes qui vivent ces situations
+- Les prières semblaient trop centrées sur soi-meme
+
+Cause racine :
+- Aucune instruction specifique dans les prompts pour forcer l'intercession
+- Le style_redaction.json ne mentionnait pas cette regle
+
+Corrections appliquees :
+- Ajout de nouvelles regles dans style_redaction.json :
+  * "INTERCESSION PRIORAIRE : Prier POUR les autres avant de prier pour soi"
+  * "Prier pour des personnes qui vivent des situations SPECIFIQUES"
+  * "Eviter les histoires personnelles (ex: 'ma femme', 'mon fils malade')"
+  * "Utiliser le language de l'intercession: 'Seigneur, je prie pour ceux qui...'"
+
+- Modification de get_prompt_chapitre() dans generate_script.py :
+  * Ajout d'instruction "CRITICAL INSTRUCTION FOR CHAPTER 1" avec intercession
+  * Ajout de regles specifiques pour les prières
+
+Fichiers modifies :
+- C:\StudioIA\style_redaction.json : regles_priere
+- C:\StudioIA\modules\brain\generate_script.py : get_prompt_chapitre()
+
+--------------------------------------------------------------------------------
+13. SOUS-TITRES TROP GRANDS - CORRIGÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Les sous-titres etaint trop gros (taille 18 par defaut)
+- Position verticale non configurable
+
+Cause racine :
+- Taille de police fixe a 18 dans STYLES_SOUS_TITRES
+- Marge verticale fixe a 40 dans le filtre FFmpeg
+
+Corrections appliquees :
+- Reduction de la taille par defaut de 18 a 14 dans STYLES_SOUS_TITRES
+- Ajout de reglages dans l'interface GUI :
+  * Choix du style de sous-titres (6 options)
+  * Taille des sous-titres : 8-32 pts (slider)
+  * Position verticale : 10-100 px (slider)
+
+- Mise a jour de build_video.py pour utiliser les parametres de config
+
+Fichiers modifies :
+- C:\StudioIA\modules\video\build_video.py : STYLES_SOUS_TITRES et filtrage
+- C:\StudioIA\app_gui.py : show_settings() avec reglages sous-titres
+
+--------------------------------------------------------------------------------
+14. CLONAGE DE VOIX - AJOUTÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Pas de moyen simple de cloner une voix et de l'utiliser dans les projets
+
+Solution :
+- Creation de module voice_cloner.py avec fonctionnalites :
+  * Preparation audio (mono 16kHz, normalisation, suppression silences)
+  * Detection de langue via Whisper
+  * Generation de metadata JSON pour chaque voix clonee
+  * Gestion des voix clonées (listage, suppression)
+
+- Integration dans l'interface GUI :
+  * Onglet "Cloner voix" pour creer de nouvelles voix
+  * Selection de fichier audio via explorateur
+  * Liste des voix clonées disponibles avec leurs durees
+
+Fichiers creates :
+- C:\StudioIA\modules\tts\voice_cloner.py
+- C:\StudioIA\modules\tts\voix_config.py (ajout CLONED_VOICES)
+
+--------------------------------------------------------------------------------
+15. MONITOR DE PROJET - AJOUTÉ (NOUVEAU)
+--------------------------------------------------------------------------------
+
+Probleme :
+- Aucune visibilite sur l'utilisation des ressources pendant la generation
+
+Solution :
+- Creation de module project_monitor.py avec :
+  * Surveillance en temps reel de CPU, RAM, GPU
+  * Collecte d'échantillons configurable (1 seconde par defaut)
+  * Fichier de log monitoring.json dans chaque projet
+  * Interface GUI avec fenetre flottante pour le monitoring
+
+- Integration dans l'interface GUI :
+  * Onglet "Monitor projet" pour lancer le monitoring
+  * Selection du projet a surveiller
+  * Fenetre en temps reel avec barres de progression
+
+Fichiers creates :
+- C:\StudioIA\modules\monitoring\project_monitor.py
+- C:\StudioIA\app_gui.py : show_project_monitor()
+
+--------------------------------------------------------------------------------
+FICHIERS MODIFIES - RESUME COMPLET
 --------------------------------------------------------------------------------
 
 C:\StudioIA\modules\shorts\generate_shorts.py
-  - Ajout de fonctions de musique et de qualite video
-  - Ajout de generation SRT
-  - Integration complete avec build_video.py
+  - Prompt corrigé pour forcer le français
+  - Ajout de sous-titres SRT dans les vidéos
+  - Intégration musique, qualite, Ken Burns
+
+C:\StudioIA\modules\video\build_video.py
+  - Volume voix séparé dans ajouter_musique()
+  - Effets audio (réverbe, delay, EQ)
+  - Taille sous-titres reduite (18 -> 14)
+  - Parametres config pour taille et position sous-titres
+
+C:\StudioIA\app_gui.py
+  - Interface avec curseurs séparés pour voix/musique
+  - Options effets audio (reverb, delay, EQ)
+  - Reglages sous-titres (style, taille, position)
+  - Onglet "Cloner voix"
+  - Onglet "Monitor projet"
+
+C:\tts-pentest\tts_total.py
+  - Nettoyage mots anglais indésirables dans preparer_texte()
+
+C:\StudioIA\modules\thumbnail\thumbnail_builder.py
+  - Projet modifiable JSON généré (thumbnail_project.json)
 
 C:\StudioIA\style_redaction.json
   - Accroche forte pour chapitre 1
   - 30+ corrections grammaticales
-  - Patterns pour detecter les erreurs
   - Regles grammaticales explicites
+  - REGLES PRIERE: Intercession prioritaire, anecdotes interdites
 
 C:\StudioIA\modules\brain\generate_script.py
   - Instructions CRITICAL INSTRUCTION FOR CHAPTER 1
   - CRITICAL LANGUAGE RULE pour eviter les melanges de langue
-  - Accroches pour tous les types de contenu
+  - Regles specifiques pour intercession
+
+C:\StudioIA\modules\tts\voix_config.py
+  - Ajout CLONED_VOICES pour support des voix clonées
+
+C:\StudioIA\modules\tts\voice_cloner.py (NOUVEAU)
+  - Fonctions de clonage de voix
+
+C:\StudioIA\modules\monitoring\project_monitor.py (NOUVEAU)
+  - Fonctions de surveillance des ressources
 
 --------------------------------------------------------------------------------
 TESTS RECOMMANDES
@@ -197,14 +410,25 @@ TESTS RECOMMANDES
    - Musique de fond presente dans la video
    - Parametres de qualite appliques (CRF, zoompan)
    - Fichier SRT genere et visible
+   - Texte entierement en francais (pas d'anecdotes personnelles)
 
 2. Lancer un nouveau projet video et verifier :
    - Accroche forte en debut de chaque chapitre
    - Texte entierement en francais (pas de melange)
    - Aucune erreur de grammaire comme "mon famille"
+   - Prier POUR les autres, pas anecdotes personnelles
 
-3. Verifier que les fichiers SRT sont bien utilises dans build_video.py :
-   - Le filtre subtitles de FFmpeg doit etre active (lignes 156-164)
+3. Utiliser l'interface GUI pour :
+   - Ajuster les volumes voix/musique séparément
+   - Tester les effets audio (reverb, delay, EQ)
+   - Regler la taille des sous-titres (8-32 pts)
+   - Regler la position verticale (10-100 px)
+   - Cloner une voix a partir d'un fichier audio
+   - Lancer le monitor de projet
+
+4. Generer un thumbnail et verifier :
+   - Fichier thumbnail_project.json cree
+   - Eléments textuels dans le projet modifiable
 
 --------------------------------------------------------------------------------
 FIN DU RAPPORT

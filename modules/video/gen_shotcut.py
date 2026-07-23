@@ -1,4 +1,4 @@
-﻿import json, os, sys, subprocess, re, random
+﻿import json, os, sys, subprocess, re, random, math
 from pathlib import Path
 
 FFMPEG    = "C:\\StudioIA\\tools\\ffmpeg\\ffmpeg.exe"
@@ -333,6 +333,170 @@ def generer_mlt(project_path, auto=False):
     if os.path.exists(SHOTCUT):
         subprocess.Popen([SHOTCUT, mlt_path])
         print("Shotcut ouvert !")
+
+
+def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path, video_path, config):
+    """
+    Genere un projet Shotcut pour un Short specifique.
+    """
+    music_path = None
+    musique_dir = Path(config.get("music_path", MUSIC_DIR))
+    if musique_dir.exists():
+        fichiers = list(musique_dir.glob("*.mp3")) + list(musique_dir.glob("*.wav"))
+        if fichiers:
+            music_path = str(fichiers[0])
+
+    # Recuperer le volume musique de la config
+    music_volume = config.get("music_volume", 0.15)
+
+    # Dossier export
+    export_dir = Path(project_path) / "export"
+    export_dir.mkdir(parents=True, exist_ok=True)
+
+    # Nom du fichier shotcut
+    short_id = f"short_{short_idx:02d}"
+    mlt_path = str(export_dir / f"{short_id}_shotcut.mlt")
+
+    # Duree du short
+    tc, duree = get_duree_tc(video_path)
+
+    x = []
+    x.append('<?xml version="1.0" standalone="no"?>')
+    x.append(f'<mlt LC_NUMERIC="C" version="7.40.0" title="Short - {titre[:40]}" producer="main_bin">')
+    x.append('  <profile description="HD 1080p 25 fps" width="1080" height="1920"')
+    x.append('    progressive="1" sample_aspect_num="1" sample_aspect_den="1"')
+    x.append('    display_aspect_num="9" display_aspect_den="16"')
+    x.append('    frame_rate_num="25" frame_rate_den="1" colorspace="709"/>')
+
+    # Black background
+    x.append(f'  <producer id="black" in="00:00:00.000" out="{tc}">')
+    x.append(f'    <property name="length">{tc}</property>')
+    x.append(f'    <property name="eof">pause</property>')
+    x.append(f'    <property name="resource">0</property>')
+    x.append(f'    <property name="mlt_service">color</property>')
+    x.append(f'    <property name="mlt_image_format">rgba</property>')
+    x.append(f'    <property name="set.test_audio">0</property>')
+    x.append(f'  </producer>')
+    x.append('  <playlist id="background">')
+    x.append(f'    <entry producer="black" in="00:00:00.000" out="{tc}"/>')
+    x.append('  </playlist>')
+
+    # Audio (voix)
+    meta_audio = get_meta_audio(audio_path)
+    x.append(f'  <chain id="chain_voix" out="{tc}">')
+    x.append(f'    <property name="length">{tc}</property>')
+    x.append(f'    <property name="eof">pause</property>')
+    x.append(f'    <property name="resource">{audio_path.replace("\\","/")}</property>')
+    x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
+    x.append(f'    <property name="meta.media.0.codec.name">{meta_audio["codec_name"]}</property>')
+    x.append(f'    <property name="meta.media.0.codec.sample_rate">{meta_audio["sample_rate"]}</property>')
+    x.append(f'    <property name="meta.media.0.codec.channels">{meta_audio["channels"]}</property>')
+    x.append(f'    <property name="seekable">1</property>')
+    x.append(f'    <property name="audio_index">0</property>')
+    x.append(f'    <property name="video_index">-1</property>')
+    x.append(f'    <property name="astream">0</property>')
+    x.append(f'    <property name="shotcut:caption">Voix</property>')
+    x.append(f'  </chain>')
+
+    # Image
+    x.append(f'  <producer id="img_video" in="00:00:00.000" out="{tc}">')
+    x.append(f'    <property name="length">{tc}</property>')
+    x.append(f'    <property name="eof">pause</property>')
+    x.append(f'    <property name="resource">{image_path.replace("\\","/")}</property>')
+    x.append(f'    <property name="ttl">1</property>')
+    x.append(f'    <property name="aspect_ratio">1</property>')
+    x.append(f'    <property name="seekable">1</property>')
+    x.append(f'    <property name="mlt_service">qimage</property>')
+    x.append(f'    <property name="shotcut:caption">Image</property>')
+    x.append(f'  </producer>')
+
+    # Video (clip exporte)
+    meta_video = get_meta_audio(video_path)
+    x.append(f'  <chain id="chain_video" out="{tc}">')
+    x.append(f'    <property name="length">{tc}</property>')
+    x.append(f'    <property name="eof">pause</property>')
+    x.append(f'    <property name="resource">{video_path.replace("\\","/")}</property>')
+    x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
+    x.append(f'    <property name="meta.media.0.codec.name">{meta_video["codec_name"]}</property>')
+    x.append(f'    <property name="meta.media.0.codec.sample_rate">{meta_video["sample_rate"]}</property>')
+    x.append(f'    <property name="meta.media.0.codec.channels">{meta_video["channels"]}</property>')
+    x.append(f'    <property name="seekable">1</property>')
+    x.append(f'    <property name="audio_index">0</property>')
+    x.append(f'    <property name="video_index">-1</property>')
+    x.append(f'    <property name="astream">0</property>')
+    x.append(f'    <property name="shotcut:caption">Video finale</property>')
+    x.append(f'  </chain>')
+
+    # Musique
+    if music_path:
+        tc_m, _ = get_duree_tc(music_path)
+        meta_m = get_meta_audio(music_path)
+
+        # Convertir le volume (0.15 = -16dB approx)
+        volume_db = int(20 * math.log10(music_volume) * 10) / 10 if music_volume > 0 else -100
+
+        x.append(f'  <chain id="chain_music" out="{tc}">')
+        x.append(f'    <property name="length">{tc}</property>')
+        x.append(f'    <property name="eof">loop</property>')
+        x.append(f'    <property name="resource">{music_path.replace("\\","/")}</property>')
+        x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
+        x.append(f'    <property name="meta.media.0.codec.name">{meta_m["codec_name"]}</property>')
+        x.append(f'    <property name="seekable">1</property>')
+        x.append(f'    <property name="audio_index">0</property>')
+        x.append(f'    <property name="video_index">-1</property>')
+        x.append(f'    <property name="astream">0</property>')
+        x.append(f'    <property name="shotcut:caption">{music_path.split("/")[-1]}</property>')
+        x.append(f'    <filter id="filt_music_vol">')
+        x.append(f'      <property name="mlt_service">volume</property>')
+        x.append(f'      <property name="level">{volume_db}</property>')
+        x.append(f'    </filter>')
+        x.append(f'  </chain>')
+
+    # Playlist video
+    x.append('  <playlist id="playlist_video">')
+    x.append('    <property name="shotcut:video">1</property>')
+    x.append('    <property name="shotcut:name">V1 - Video</property>')
+    x.append(f'    <entry producer="img_video" in="00:00:00.000" out="{tc}"/>')
+    x.append('  </playlist>')
+
+    # Playlist audio
+    x.append('  <playlist id="playlist_audio">')
+    x.append('    <property name="shotcut:video">1</property>')
+    x.append('    <property name="shotcut:name">A1 - Voix + Musique</property>')
+    x.append(f'    <entry producer="chain_voix" in="00:00:00.000" out="{tc}"/>')
+    if music_path:
+        x.append(f'    <entry producer="chain_music" in="00:00:00.000" out="{tc}"/>')
+    x.append('  </playlist>')
+
+    # Tractor
+    x.append(f'  <tractor id="tractor0" title="Short - {titre[:40]}" in="00:00:00.000" out="{tc}">')
+    x.append('    <property name="shotcut">1</property>')
+    x.append('    <property name="shotcut:projectAudioChannels">2</property>')
+    x.append('    <property name="shotcut:projectFolder">0</property>')
+    x.append('    <property name="shotcut:processingMode">Native8Cpu</property>')
+    x.append('    <track producer="background"/>')
+    x.append('    <track producer="playlist_video"/>')
+    x.append('    <track producer="playlist_audio"/>')
+    x.append('    <transition id="transition0">')
+    x.append('      <property name="a_track">0</property>')
+    x.append('      <property name="b_track">1</property>')
+    x.append('      <property name="mlt_service">mix</property>')
+    x.append('      <property name="always_active">1</property>')
+    x.append('      <property name="sum">1</property>')
+    x.append('    </transition>')
+    x.append('  </tractor>')
+    x.append('</mlt>')
+
+    # Ecrire le fichier
+    with open(mlt_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(x))
+
+    print(f"[SHOTCUT] Projet Short genere : {mlt_path}")
+
+    if os.path.exists(SHOTCUT):
+        subprocess.Popen([SHOTCUT, mlt_path])
+        print(f"[SHOTCUT] Shotcut ouvert !")
+
 
 if __name__ == "__main__":
     project_path = sys.argv[1] if len(sys.argv) > 1 else "C:\\StudioIA\\projects\\video_20260614_074242"

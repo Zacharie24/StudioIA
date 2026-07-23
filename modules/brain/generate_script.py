@@ -61,16 +61,28 @@ Write directly:"""
 Ecris le chapitre {numero} sur {total} d'une longue priere chretienne sur : "{sujet}"
 Titre du chapitre : {titre}
 
+CRITICAL INSTRUCTION FOR CHAPTER 1:
+- Start with a PROFESSIONAL HOOK: start with a prayer address or a biblical truth
+- Make the first 3 sentences clear and spiritually meaningful
+- Avoid personal anecdotes or specific family stories
+- Focus on PRAYER FOR others in similar situations
+
 INSTRUCTION CRITIQUE POUR LE CHAPITRE 1:
-- Commence par une ACCROCHE FORTHE: une question surprenante, une statistique choc, ou une anecdote captivante
-- Fais en sorte que les 3 premieres phrases soient irresistibles pour garder les spectateurs attentifs
+- Commencer par une ACCROCHE PROFESSIONNELLE: une adresse a Dieu ou une verite biblique
+- Faire en sorte que les 3 premieres phrases soient claires et spirituellement significatives
+- Eviter les anecdotes personnelles ou des histoires de famille specifiques
+- Se concentrer sur la PRIERE POUR les autres dans des situations similaires
 
 {consigne_langue}
 
-Regles :
+Regles specifiques pour les prières :
 - Ecris UNIQUEMENT en francais
 - Exactement {mots_cible} mots
 - Style oral, fluide, parle directement a Dieu
+- INTERCESSION PRIORAIRE : Prier POUR les autres avant de prier pour soi
+- Prier pour des personnes qui vivent des situations SPECIFIQUES (maladie, dispute, deuil, perte d emploi)
+- NE JAMAIS raconter des anecdotes personnelles (ex: "ma femme", "mon fils malade", "nous avons dispute")
+- Utiliser le language de l intercession: "Seigneur, je prie pour ceux qui...", "Pareils aux personnes qui...", "Protège ceux qui..."
 - Pas de symboles catholiques, pas de saints, pas de vierge Marie
 - NE REPETE JAMAIS les idees des chapitres precedents
 - Pas de titres, pas de markdown, texte continu uniquement

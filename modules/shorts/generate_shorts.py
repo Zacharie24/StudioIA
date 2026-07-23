@@ -59,7 +59,6 @@ Reponds UNIQUEMENT en JSON valide :
         return [f"{sujet} - Short {i+1}" for i in range(nb_shorts)]
 
 def generer_script_short(titre, sujet, type_contenu, langue, duree_secondes=60):
-    langue_nom = "francais" if langue == "fr" else "anglais"
     mots_cible = int(duree_secondes * 2.2)  # ~130 mots/min
 
     if type_contenu == "priere":
@@ -69,11 +68,27 @@ def generer_script_short(titre, sujet, type_contenu, langue, duree_secondes=60):
     else:
         style = "un contenu court et engageant"
 
-    prompt = f"""Tu es un createur YouTube Shorts.
+    # CONSIGNE LINGUISTIQUE STRICTE POUR FORCER LE FRANCAIS
+    if langue == "fr":
+        consigne_langue = """CRITICAL LANGUAGE RULE - LECTURE OBLIGATOIRE:
+- TU DOIS ECRIRE EXCLUSIVEMENT EN FRANCAIS
+- JAMAIS de mots ou phrases en anglais
+- Si tu utilises un mot anglais par erreur, CORRIGE-LE IMMEDIATEMENT
+- Tout le texte doit etre en francais, point final."""
+    else:
+        consigne_langue = """CRITICAL LANGUAGE RULE - MANDATORY READING:
+- YOU MUST WRITE EXCLUSIVELY IN ENGLISH
+- NO French words or phrases whatsoever
+- Correct any French errors immediately
+- All text must be in English, period."""
+
+    prompt = f"""{consigne_langue}
+
+Tu es un createur YouTube Shorts.
 Titre du Short : "{titre}"
 Sujet central : "{sujet}"
 Style : {style}
-Langue : {langue_nom}
+Langue : {"francais" if langue == "fr" else "anglais"}
 Ecris exactement {mots_cible} mots.
 Style oral, dynamique, adapte au format vertical court.
 Pas de titres, pas de markdown, texte continu uniquement.
@@ -227,7 +242,7 @@ def get_parametres_qualite(qualite_choix, zoompan_choix):
     z = zoompan_map.get(zoompan_choix, False)
     return q["crf"], q["preset"], z
 
-def creer_video_short(audio_path, image_path, output_path, titre, config, use_zoompan=False):
+def creer_video_short(audio_path, image_path, output_path, titre, config, use_zoompan=False, langue="fr"):
     duree = get_duree(audio_path)
 
     # Format vertical 9:16 pour Shorts
@@ -249,6 +264,25 @@ def creer_video_short(audio_path, image_path, output_path, titre, config, use_zo
         vf = f"{kb_vf},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p"
     else:
         vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},format=yuv420p"
+
+    # Recherche du fichier SRT associe
+    srt_path = audio_path.replace(".wav", ".srt")
+    srt_used = None
+    if os.path.exists(srt_path):
+        srt_used = srt_path
+    else:
+        # Chercher dans le dossier audio
+        audio_dir = os.path.dirname(audio_path)
+        srt_files = list(Path(audio_dir).glob("short_*.srt"))
+        if srt_files:
+            srt_used = str(srt_files[0])
+
+    # Ajouter les sous-titres SRT si disponibles
+    if srt_used:
+        srt_escaped = srt_used.replace("\\", "/").replace("C:", "C\\:")
+        # Style sous-titres pour Shorts (colori, centré, bordure)
+        vf += f",subtitles='{srt_escaped}':force_style='FontName=Arial,FontSize=24,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,Outline=2,Shadow=1,Alignment=2,MarginV=80,BorderStyle=1'"
+        log(f"  SRT ajoute: {os.path.basename(srt_used)}")
 
     # Constructeur de commande FFmpeg
     cmd = [
@@ -441,9 +475,9 @@ def main():
             log("  Aucune image disponible")
             continue
 
-        # 4. Video (avec musique et parametres de qualite)
+        # 4. Video (avec musique, parametres de qualite et sous-titres)
         log("  Creation video Short...")
-        ok_video = creer_video_short(audio_path, image, video_path, titre, config)
+        ok_video = creer_video_short(audio_path, image, video_path, titre, config, langue=langue)
         if not ok_video:
             log("  ECHEC video")
             continue
@@ -453,6 +487,22 @@ def main():
 
         log(f"  Short {i} OK : {os.path.basename(video_path)}")
         succes += 1
+
+        # Générer projet Shotcut pour chaque short
+        log("  Generation projet Shotcut...")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                "gen_shotcut",
+                "C:\\StudioIA\\modules\\video\\gen_shotcut.py"
+            )
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            # Créer un projet Shotcut pour ce short
+            short_export_dir = str(shorts_path / "export")
+            mod.generer_mlt_for_short(str(shorts_path), i, titre, audio_path, image, video_path, config)
+        except Exception as e:
+            log(f"  Shotcut non genere: {e}")
 
     # Rapport final
     print(f"\n  ================================")

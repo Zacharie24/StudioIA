@@ -252,7 +252,84 @@ def creer_thumbnail(project_path, data, style_key="6"):
     output_png = thumb_dir / "thumbnail.png"
     img.convert("RGB").save(str(output_png), "PNG", quality=95)
 
-    ecrire_json(str(thumb_dir / "thumbnail.json"), {
+    # Créer un projet modifiable (format Penpot JSON)
+    projet_penpot = {
+        "type": "projet_modifiable",
+        "nom": f"Thumbnail - {data['sujet'][:30]}",
+        "dimensions": {"largeur": W, "hauteur": H},
+        "style": style["nom"],
+        "elements": [
+            {
+                "type": "texte",
+                "nom": "Titre Principal",
+                "contenu": titre,
+                "position": {"x": W//2, "y": 100},
+                "police": "Arial Bold",
+                "taille": 90,
+                "couleur": list(style["titre"]) + [1.0],
+                "alignement": "centre",
+                "marge": MARGE
+            },
+            {
+                "type": "texte",
+                "nom": "Ligne 2 (optionnelle)",
+                "contenu": ligne2 if ligne2 else "",
+                "position": {"x": W//2, "y": 210},
+                "police": "Arial Bold",
+                "taille": 90,
+                "couleur": list(style["titre"]) + [1.0],
+                "alignement": "centre",
+                "marge": MARGE
+            },
+            {
+                "type": "texte",
+                "nom": "Verset/Bandeau",
+                "contenu": verset,
+                "position": {"x": W//2, "y": y - 45 if ligne2 else y - 25},
+                "police": "Arial",
+                "taille": 26,
+                "couleur": list(style["sous"]) + [1.0],
+                "alignement": "centre",
+                "marge": MARGE
+            },
+            {
+                "type": "texte",
+                "nom": "Call to Action",
+                "contenu": cta,
+                "position": {"x": W//2, "y": y + 35},
+                "police": "Arial Bold",
+                "taille": 28,
+                "couleur": [1.0, 1.0, 1.0, 1.0],
+                "alignement": "centre",
+                "fond": list(style["accent"]) + [0.7],
+                "coins_roundes": 8
+            },
+            {
+                "type": "texte",
+                "nom": "Nom chaine",
+                "contenu": nom,
+                "position": {"x": W - 220, "y": H - 35},
+                "police": "Arial",
+                "taille": 20,
+                "couleur": [1.0, 1.0, 1.0, 0.5],
+                "alignement": "droite"
+            }
+        ],
+        "config": {
+            "langue": langue,
+            "type_contenu": type_contenu,
+            "date_generation": datetime.now().isoformat(),
+            "sujet": sujet
+        }
+    }
+
+    # Sauvegarder le projet modifiable
+    projet_path = thumb_dir / "thumbnail_project.json"
+    with open(projet_path, "w", encoding="utf-8") as f:
+        json.dump(projet_penpot, f, indent=2, ensure_ascii=False)
+
+    # Sauvegarder aussi le fichier JSON initial pour compatibilité
+    ecrire_json(str(thumb_dir / "thumbnail_meta.json"), {
         "style": style["nom"], "titre": titre,
         "verset": verset, "cta": cta,
         "langue": langue, "type_contenu": type_contenu,
@@ -260,6 +337,7 @@ def creer_thumbnail(project_path, data, style_key="6"):
     })
 
     log(f"Thumbnail sauvegardee : {output_png}")
+    log(f"Projet modifiable : {projet_path.name} (pour Penpot/Photoshop)")
     return str(output_png)
 
 def choisir_style():

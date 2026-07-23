@@ -1,31 +1,9 @@
-﻿{
-    "ia_provider":  "ollama",
-    "ia_model":  "qwen2",
-    "tts_engine":  "xtts",
-    "tts_voice":  "vwa gra.wav",
-    "tts_script_path":  "C:\\tts-pentest",
-    "tts_external_path": "C:\\tts-pentest",
-    "ffmpeg_path":  "C:\\StudioIA\\tools\\ffmpeg\\ffmpeg.exe",
-    "kdenlive_path":  "C:\\Program Files\\kdenlive\\bin\\kdenlive.exe",
-    "penpot_url":  "http://localhost:9001",
-    "video_resolution":  "1920x1080",
-    "video_fps":  30,
-    "target_duration_minutes":  60,
-    "language":  "fr",
-    "projects_path":  "C:\\StudioIA\\projects",
-    "assets_path":  "C:\\StudioIA\\assets",
-    "temp_path":  "C:\\StudioIA\\temp",
-    "logs_path":  "C:\\StudioIA\\logs",
-    "tools_path":  "C:\\StudioIA\\tools",
-    "music_path":  "C:\\StudioIA\\assets\\music",
-    "music_volume":  0.15,
-    "mode":  "local",
-    "cloud":  {
-                  "provider":  "runpod",
-                  "api_key":  "",
-                  "gpu_type":  "RTX4090",
-                  "wan_enabled":  false
-              },
-    "voix_defaut":  "1",
-    "timeout_choix_secondes":  10
+{
+  "ia_model": "qwen2",
+  "tts_engine": "xtts",
+  "video_resolution": "1920x1080",
+  "language": "fr",
+  "projects_path": "C:\\StudioIA\\projects",
+  "mode": "local",
+  "low_resource": true
 }

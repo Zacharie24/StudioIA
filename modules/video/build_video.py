@@ -15,13 +15,13 @@ def ecrire_json(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 STYLES_SOUS_TITRES = {
-    "1": {"nom": "Or classique",   "couleur": "&H00FFD700&", "contour": "&H00000000&", "taille": 18},
-    "2": {"nom": "Blanc pur",      "couleur": "&H00FFFFFF&", "contour": "&H00000000&", "taille": 18},
-    "3": {"nom": "Cyan lumineux",  "couleur": "&H00FFFF00&", "contour": "&H00800000&", "taille": 18},
-    "4": {"nom": "Rose spirituel", "couleur": "&H00FF69B4&", "contour": "&H00000000&", "taille": 18},
-    "5": {"nom": "Vert emeraude",  "couleur": "&H0050C878&", "contour": "&H00000000&", "taille": 18},
-    "6": {"nom": "Jaune dore",     "couleur": "&H0000FFFF&", "contour": "&H00000000&", "taille": 18},
-    "7": {"nom": "Aleatoire",      "couleur": None,           "contour": None,           "taille": 18},
+    "1": {"nom": "Or classique",   "couleur": "&H00FFD700&", "contour": "&H00000000&", "taille": 14},
+    "2": {"nom": "Blanc pur",      "couleur": "&H00FFFFFF&", "contour": "&H00000000&", "taille": 14},
+    "3": {"nom": "Cyan lumineux",  "couleur": "&H00FFFF00&", "contour": "&H00800000&", "taille": 14},
+    "4": {"nom": "Rose spirituel", "couleur": "&H00FF69B4&", "contour": "&H00000000&", "taille": 14},
+    "5": {"nom": "Vert emeraude",  "couleur": "&H0050C878&", "contour": "&H00000000&", "taille": 14},
+    "6": {"nom": "Jaune dore",     "couleur": "&H0000FFFF&", "contour": "&H00000000&", "taille": 14},
+    "7": {"nom": "Aleatoire",      "couleur": None,           "contour": None,           "taille": 14},
 }
 
 EFFETS_PARTICULES = {
@@ -161,7 +161,10 @@ def construire_segment(img_path, audio_path, srt_path, output_path,
         couleur = style_st["couleur"]
         contour = style_st["contour"]
         taille  = style_st["taille"]
-        vf += f",subtitles='{srt_escaped}':force_style='FontName=Arial,FontSize={taille},PrimaryColour={couleur},OutlineColour={contour},Outline=2,Shadow=1,Alignment=2,MarginV=40,BorderStyle=1'"
+        # Utiliser la taille depuis config si disponible, sinon utiliser celle du style
+        taille_final = config.get("subtitle_size", taille) if 'config' in dir() else taille
+        margev_final = config.get("subtitle_margin", 40) if 'config' in dir() else 40
+        vf += f",subtitles='{srt_escaped}':force_style='FontName=Arial,FontSize={taille_final},PrimaryColour={couleur},OutlineColour={contour},Outline=2,Shadow=1,Alignment=2,MarginV={margev_final},BorderStyle=1'"
 
     # Watermark texte si pas de logo
     if not logo_path and nom_chaine:
@@ -211,12 +214,61 @@ def fusionner_videos(segments, output_path, temp_dir):
     result = subprocess.run(cmd, capture_output=True, text=True)
     return result.returncode == 0
 
-def ajouter_musique(video_path, music_path, output_path, music_volume=0.15):
+def ajouter_musique(video_path, music_path, output_path, music_volume=0.15, voice_volume=1.0, reverb=0.3, delay=0.2, eq_preset="normal"):
+    """
+    Ajoute de la musique de fond à une vidéo avec mixage contrôlé.
+    Supporte également l'ajout d'effets audio (réverbe, delay, EQ).
+    """
+    # Ajuster le volume de la voix originale avant mixage
+    voice_vol_str = f"{voice_volume:.1f}"
+    music_vol_str = f"{music_volume:.2f}"
+
+    # Construction du filtre complexe pour l'audio
+    # Étape 1: Ajuster les volumes
+    # Étape 2: Ajouter effets (réverbe, delay selon preset)
+    # Étape 3: Mixer voix + musique
+
+    # Effets audio
+    audio_filters = []
+
+    # Réverbe: addedif filter pour réverbe légère
+    if reverb > 0:
+        # addedif: delay + decay (réverbe simulée)
+        decay = 1 - reverb * 0.5
+        audio_filters.append(f"adecorator=level_in=0.8:level_out=0.8:mode=a:delay={int(reverb*300)}:decay={decay:.2f}")
+
+    # Delay (echo léger)
+    if delay > 0:
+        delay_ms = int(delay * 300)
+        feedback = delay * 0.3
+        audio_filters.append(f"adelay={delay_ms}|{delay_ms}:feedback={feedback:.2f}")
+
+    # EQ - presets simples
+    if eq_preset == "chaleur":
+        # Boost basses, coupe aigus léger
+        audio_filters.append("equalizer=f=100:width_type=h:width=200:g=2")
+    elif eq_preset == "clarte":
+        # Boost aigus
+        audio_filters.append("equalizer=f=10000:width_type=h:width=2000:g=-2")
+    elif eq_preset == "basses":
+        # Boost basses significatif
+        audio_filters.append("equalizer=f=60:width_type=h:width=100:g=4")
+    elif eq_preset == "voix":
+        # Médiums accentués pour la voix
+        audio_filters.append("equalizer=f=1000:width_type=h:width=500:g=3")
+
+    # Filtrage musique
+    music_filter = f"[1:a]volume={music_vol_str}"
+    if audio_filters:
+        music_filter += "," + ",".join(audio_filters)
+    music_filter += "[music]"
+
+    # Mixage avec préservation du volume de la voix
     cmd = [
         FFMPEG, "-y", "-i", video_path,
         "-stream_loop", "-1", "-i", music_path,
         "-filter_complex",
-        f"[1:a]volume={music_volume}[music];[0:a][music]amix=inputs=2:duration=first:dropout_transition=3[aout]",
+        f"[0:a]volume={voice_vol_str}[voice];{music_filter};[voice][music]amix=inputs=2:duration=first:dropout_transition=3[aout]",
         "-map", "0:v", "-map", "[aout]",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
         "-shortest", output_path
@@ -402,8 +454,15 @@ def main():
     music_file = choisir_musique(config.get("music_path", ""))
     if music_file:
         log(f"Musique : {os.path.basename(music_file)}")
+        # Récupérer les paramètres audio depuis config
+        voice_vol = config.get("voice_volume", 1.0)
+        music_vol = config.get("music_volume", 0.15)
+        reverb = config.get("reverb_level", 0.3)
+        delay = config.get("delay_level", 0.2)
+        eq_preset = config.get("eq_preset", "normal")
+        log(f"Paramètres audio: voix={voice_vol:.1f}x, musique={music_vol:.2f}, reverb={reverb}, delay={delay}, eq={eq_preset}")
         ok_m = ajouter_musique(video_brute, music_file, video_finale,
-                               config.get("music_volume", 0.15))
+                               music_vol, voice_vol, reverb, delay, eq_preset)
         if not ok_m:
             shutil.copy(video_brute, video_finale)
     else:

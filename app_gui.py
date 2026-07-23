@@ -214,8 +214,8 @@ class StudioIAApp(ctk.CTk):
             ("Gestionnaire assets", "#8b5cf6", self.show_assets_manager),
             ("Shorts Generator", "#f59e0b", self.show_shorts_generator),
             ("Thumbnail standalone", "#ec4899", self.show_thumbnail_standalone),
-            ("Renommer projets", "#6b7280", self.rename_projects),
-            ("Diagnostic système", "#6366f1", self.run_diagnostic),
+            ("Cloner voix", "#9d174d", self.show_voice_cloner),
+            ("Monitor projet", "#6366f1", self.show_project_monitor),
         ]
 
         for i, (text, color, callback) in enumerate(buttons):
@@ -477,37 +477,138 @@ class StudioIAApp(ctk.CTk):
 
         frame = ctk.CTkFrame(self.content, corner_radius=10)
         frame.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
+        frame.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(frame, text="Paramètres du système", font=("Segoe UI", 16, "bold")).pack(pady=20)
+        ctk.CTkLabel(frame, text="Paramètres du système", font=("Segoe UI", 16, "bold")).grid(row=0, column=0, columnspan=2, pady=20)
 
         # IA Model
-        ctk.CTkLabel(frame, text="Modèle IA", font=("Segoe UI", 12)).pack(anchor="w", padx=20, pady=5)
+        ctk.CTkLabel(frame, text="Modèle IA", font=("Segoe UI", 12)).grid(row=1, column=0, padx=20, pady=5, sticky="w")
         model_var = ctk.StringVar(value=self.config.get("ia_model", "qwen2"))
-        ctk.CTkOptionMenu(frame, variable=model_var, values=["qwen2", "mistral", "llama3", "gemma2"]).pack(anchor="w", padx=20, pady=5)
+        ctk.CTkOptionMenu(frame, variable=model_var, values=["qwen2", "mistral", "llama3", "gemma2"]).grid(row=1, column=1, padx=20, pady=5, sticky="w")
 
         # Video Resolution
-        ctk.CTkLabel(frame, text="Résolution vidéo", font=("Segoe UI", 12)).pack(anchor="w", padx=20, pady=5)
+        ctk.CTkLabel(frame, text="Résolution vidéo", font=("Segoe UI", 12)).grid(row=2, column=0, padx=20, pady=5, sticky="w")
         res_var = ctk.StringVar(value=self.config.get("video_resolution", "1920x1080"))
-        ctk.CTkOptionMenu(frame, variable=res_var, values=["1920x1080", "1280x720", "3840x2160"]).pack(anchor="w", padx=20, pady=5)
+        ctk.CTkOptionMenu(frame, variable=res_var, values=["1920x1080", "1280x720", "3840x2160"]).grid(row=2, column=1, padx=20, pady=5, sticky="w")
 
-        # Volume
-        ctk.CTkLabel(frame, text="Volume musique", font=("Segoe UI", 12)).pack(anchor="w", padx=20, pady=5)
-        vol_var = ctk.StringVar(value=str(self.config.get("music_volume", 0.15)))
-        ctk.CTkEntry(frame, textvariable=vol_var, width=100).pack(anchor="w", padx=20, pady=5)
+        # VOICE VOLUME
+        ctk.CTkLabel(frame, text="Volume voix TTS", font=("Segoe UI", 12)).grid(row=3, column=0, padx=20, pady=5, sticky="w")
+        voice_vol_var = ctk.StringVar(value=str(self.config.get("voice_volume", 1.0)))
+        ctk.CTkSlider(frame, from_=0.0, to=2.0, number_steps=20, variable=voice_vol_var).grid(row=3, column=1, padx=20, pady=5, sticky="ew")
+        voice_vol_label = ctk.CTkLabel(frame, text=f"{float(voice_vol_var.get()):.1f}x")
+        voice_vol_label.grid(row=3, column=2, padx=5, sticky="w")
+
+        def update_voice_vol_label(val):
+            voice_vol_label.configure(text=f"{float(val):.1f}x")
+        voice_vol_var.trace("w", lambda *args: update_voice_vol_label(voice_vol_var.get()))
+
+        # MUSIC VOLUME
+        ctk.CTkLabel(frame, text="Volume musique fond", font=("Segoe UI", 12)).grid(row=4, column=0, padx=20, pady=5, sticky="w")
+        music_vol_var = ctk.StringVar(value=str(self.config.get("music_volume", 0.15)))
+        ctk.CTkSlider(frame, from_=0.0, to=1.0, number_steps=20, variable=music_vol_var).grid(row=4, column=1, padx=20, pady=5, sticky="ew")
+        music_vol_label = ctk.CTkLabel(frame, text=f"{float(music_vol_var.get()):.1f}x")
+        music_vol_label.grid(row=4, column=2, padx=5, sticky="w")
+
+        def update_music_vol_label(val):
+            music_vol_label.configure(text=f"{float(val):.1f}x")
+        music_vol_var.trace("w", lambda *args: update_music_vol_label(music_vol_var.get()))
+
+        # SEPARATOR
+        sep1 = ctk.CTkFrame(frame, height=2, fg_color="#374151")
+        sep1.grid(row=5, column=0, columnspan=3, sticky="ew", padx=20, pady=15)
+
+        # AUDIO EFFECTS TITLE
+        ctk.CTkLabel(frame, text="Effets Audio", font=("Segoe UI", 12, "bold")).grid(row=6, column=0, columnspan=2, pady=(10, 5))
+
+        # REVERB EFFECT
+        ctk.CTkLabel(frame, text="Réverbe", font=("Segoe UI", 11)).grid(row=7, column=0, padx=20, pady=5, sticky="w")
+        reverb_var = ctk.StringVar(value=str(self.config.get("reverb_level", 0.3)))
+        ctk.CTkOptionMenu(frame, variable=reverb_var, values=["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]).grid(row=7, column=1, padx=20, pady=5, sticky="w")
+
+        # DELAY EFFECT
+        ctk.CTkLabel(frame, text="Delay", font=("Segoe UI", 11)).grid(row=8, column=0, padx=20, pady=5, sticky="w")
+        delay_var = ctk.StringVar(value=str(self.config.get("delay_level", 0.2)))
+        ctk.CTkOptionMenu(frame, variable=delay_var, values=["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]).grid(row=8, column=1, padx=20, pady=5, sticky="w")
+
+        # EQ (Simple preset selection)
+        ctk.CTkLabel(frame, text="Egaliseur (EQ)", font=("Segoe UI", 11)).grid(row=9, column=0, padx=20, pady=5, sticky="w")
+        eq_var = ctk.StringVar(value=self.config.get("eq_preset", "normal"))
+        ctk.CTkOptionMenu(frame, variable=eq_var, values=[
+            ("normal", "Normal"),
+            ("chaleur", "Chaleur"),
+            ("clarte", "Clarté"),
+            ("basses", "Basses renforcées"),
+            ("voix", "Voix prioritaire")
+        ]).grid(row=9, column=1, padx=20, pady=5, sticky="w")
+
+        # SEPARATOR
+        sep2 = ctk.CTkFrame(frame, height=2, fg_color="#374151")
+        sep2.grid(row=10, column=0, columnspan=3, sticky="ew", padx=20, pady=15)
+
+        # SUBTITLES SETTINGS TITLE
+        ctk.CTkLabel(frame, text="Sous-titres", font=("Segoe UI", 12, "bold")).grid(row=11, column=0, columnspan=2, pady=(10, 5))
+
+        # SUBTITLES STYLE
+        ctk.CTkLabel(frame, text="Style de sous-titres", font=("Segoe UI", 11)).grid(row=12, column=0, padx=20, pady=5, sticky="w")
+        sub_style_var = ctk.StringVar(value=self.config.get("subtitle_style", "1"))
+        ctk.CTkOptionMenu(frame, variable=sub_style_var, values=[
+            ("1", "Or classique"),
+            ("2", "Blanc pur"),
+            ("3", "Cyan lumineux"),
+            ("4", "Rose spirituel"),
+            ("5", "Vert emeraude"),
+            ("6", "Jaune doré")
+        ]).grid(row=12, column=1, padx=20, pady=5, sticky="w")
+
+        # SUBTITLES SIZE SLIDER
+        ctk.CTkLabel(frame, text="Taille des sous-titres", font=("Segoe UI", 11)).grid(row=13, column=0, padx=20, pady=5, sticky="w")
+        sub_size_var = ctk.StringVar(value=str(self.config.get("subtitle_size", 14)))
+        sub_size_slider = ctk.CTkSlider(frame, from_=8, to=32, number_steps=24, variable=sub_size_var)
+        sub_size_slider.grid(row=13, column=1, padx=20, pady=5, sticky="ew")
+        sub_size_label = ctk.CTkLabel(frame, text=f"{int(float(sub_size_var.get()))} pt")
+        sub_size_label.grid(row=13, column=2, padx=5, sticky="w")
+
+        def update_sub_size_label(val):
+            sub_size_label.configure(text=f"{int(float(val))} pt")
+        sub_size_var.trace("w", lambda *args: update_sub_size_label(sub_size_var.get()))
+
+        # SUBTITLES POSITION (vertical margin)
+        ctk.CTkLabel(frame, text="Position verticale", font=("Segoe UI", 11)).grid(row=14, column=0, padx=20, pady=5, sticky="w")
+        sub_margin_var = ctk.StringVar(value=str(self.config.get("subtitle_margin", 40)))
+        sub_margin_slider = ctk.CTkSlider(frame, from_=10, to=100, number_steps=18, variable=sub_margin_var)
+        sub_margin_slider.grid(row=14, column=1, padx=20, pady=5, sticky="ew")
+        sub_margin_label = ctk.CTkLabel(frame, text=f"{int(float(sub_margin_var.get()))} px")
+        sub_margin_label.grid(row=14, column=2, padx=5, sticky="w")
+
+        def update_sub_margin_label(val):
+            sub_margin_label.configure(text=f"{int(float(val))} px")
+        sub_margin_var.trace("w", lambda *args: update_sub_margin_label(sub_margin_var.get()))
 
         # Save button
         ctk.CTkButton(
             frame,
             text="Sauvegarder",
-            command=lambda: self._save_settings(model_var.get(), res_var.get(), float(vol_var.get()))
-        ).pack(pady=20)
+            command=lambda: self._save_settings(
+                model_var.get(), res_var.get(),
+                float(voice_vol_var.get()), float(music_vol_var.get()),
+                float(reverb_var.get()), float(delay_var.get()), eq_var.get(),
+                sub_style_var.get(), float(sub_size_var.get()), float(sub_margin_var.get())
+            )
+        ).grid(row=15, column=0, columnspan=2, pady=20)
 
-        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).pack()
+        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).grid(row=16, column=0, columnspan=2)
 
-    def _save_settings(self, model, resolution, volume):
+    def _save_settings(self, model, resolution, voice_volume, music_volume, reverb, delay, eq_preset, subtitle_style="1", subtitle_size=14, subtitle_margin=40):
         self.config["ia_model"] = model
         self.config["video_resolution"] = resolution
-        self.config["music_volume"] = volume
+        self.config["voice_volume"] = voice_volume
+        self.config["music_volume"] = music_volume
+        self.config["reverb_level"] = reverb
+        self.config["delay_level"] = delay
+        self.config["eq_preset"] = eq_preset
+        self.config["subtitle_style"] = subtitle_style
+        self.config["subtitle_size"] = subtitle_size
+        self.config["subtitle_margin"] = subtitle_margin
         self.save_config()
         self.log("Paramètres sauvegardés")
 
@@ -653,6 +754,171 @@ class StudioIAApp(ctk.CTk):
             ).pack(anchor="w", pady=10)
 
         ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).pack(pady=10)
+
+    # ============================================================
+    # VOICE CLONER
+    # ============================================================
+
+    def show_voice_cloner(self):
+        for widget in self.content.winfo_children():
+            widget.destroy()
+
+        frame = ctk.CTkFrame(self.content, corner_radius=10)
+        frame.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
+        frame.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(frame, text="Clonage de Voix", font=("Segoe UI", 16, "bold")).grid(
+            row=0, column=0, columnspan=2, pady=20
+        )
+
+        # Nom de la voix
+        ctk.CTkLabel(frame, text="Nom de la voix", font=("Segoe UI", 12)).grid(
+            row=1, column=0, padx=20, pady=5, sticky="w"
+        )
+        nom_voix_entry = ctk.CTkEntry(frame, placeholder_text="Ex: Voix Clone Henri")
+        nom_voix_entry.grid(row=1, column=1, padx=20, pady=5, sticky="ew")
+
+        # Description
+        ctk.CTkLabel(frame, text="Description (optionnel)", font=("Segoe UI", 12)).grid(
+            row=2, column=0, padx=20, pady=5, sticky="w"
+        )
+        desc_entry = ctk.CTkEntry(frame, placeholder_text="Genre, âge, style...")
+        desc_entry.grid(row=2, column=1, padx=20, pady=5, sticky="ew")
+
+        # Fichier audio
+        ctk.CTkLabel(frame, text="Fichier audio (5-30s recommandé)", font=("Segoe UI", 12)).grid(
+            row=3, column=0, padx=20, pady=5, sticky="w"
+        )
+        audio_path_var = ctk.StringVar()
+        audio_path_entry = ctk.CTkEntry(frame, textvariable=audio_path_var)
+        audio_path_entry.grid(row=3, column=1, padx=20, pady=5, sticky="ew")
+
+        def choisir_fichier():
+            import tkinter.filedialog
+            fichier = tkinter.filedialog.askopenfilename(
+                title="Sélectionner un fichier audio",
+                filetypes=[("Fichiers audio", "*.wav *.mp3 *.flac *.m4a")]
+            )
+            if fichier:
+                audio_path_var.set(fichier)
+
+        ctk.CTkButton(
+            frame, text="Parcourir", command=choisir_fichier, width=80
+        ).grid(row=3, column=2, padx=5, pady=5)
+
+        # Bouton cloner
+        def cloner():
+            from modules.tts.voice_cloner import cloner_voix, lister_voix_clonees
+            nom = nom_voix_entry.get().strip()
+            audio_path = audio_path_var.get().strip()
+
+            if not nom:
+                self.log("Erreur: Veuillez entrer un nom de voix")
+                return
+            if not audio_path or not os.path.exists(audio_path):
+                self.log("Erreur: Fichier audio introuvable")
+                return
+
+            self.log(f"Clonage de la voix: {nom}...")
+            voix = cloner_voix(nom, audio_path, desc_entry.get().strip())
+
+            if voix:
+                self.log(f"Voix clonée avec succès: {voix['name']}")
+                self.log(f"  Key: {voix['key']}")
+                self.log(f"  Fichier: {voix['sample_path']}")
+            else:
+                self.log("Échec du clonage de voix")
+
+        ctk.CTkButton(
+            frame, text="Cloner la voix", command=cloner, fg_color="#9d174d"
+        ).grid(row=4, column=0, columnspan=2, pady=20)
+
+        # Liste des voix clonées
+        ctk.CTkLabel(frame, text="Voix clonées disponibles", font=("Segoe UI", 12, "bold")).grid(
+            row=5, column=0, columnspan=2, pady=(20, 10)
+        )
+
+        self.voix_list_frame = ctk.CTkScrollableFrame(frame, height=150)
+        self.voix_list_frame.grid(row=6, column=0, columnspan=3, sticky="ew", padx=20, pady=5)
+
+        def refresh_voix_list():
+            from modules.tts.voice_cloner import lister_voix_clonees
+            for widget in self.voix_list_frame.winfo_children():
+                widget.destroy()
+
+            voix = lister_voix_clonees()
+            if not voix:
+                ctk.CTkLabel(self.voix_list_frame, text="Aucune voix clonée").pack(pady=10)
+                return
+
+            for v in voix:
+                voix_frame = ctk.CTkFrame(self.voix_list_frame)
+                voix_frame.pack(fill="x", padx=5, pady=5)
+
+                ctk.CTkLabel(voix_frame, text=f"• {v.get('name', 'Sans nom')}", font=("Segoe UI", 11)).pack(side="left", padx=5)
+                ctk.CTkLabel(voix_frame, text=f"({v.get('langue', '??')})", text_color="#6b7280").pack(side="left", padx=5)
+
+                # Afficher la durée
+                duree = v.get('duree_secondes', 0)
+                if duree > 0:
+                    ctk.CTkLabel(voix_frame, text=f" - {duree:.1f}s", text_color="#6b7280").pack(side="left", padx=5)
+
+        refresh_voix_list()
+        ctk.CTkButton(frame, text="Actualiser", command=refresh_voix_list, height=30).grid(
+            row=7, column=0, columnspan=2, pady=10
+        )
+
+        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).grid(row=8, column=0, columnspan=2, pady=10)
+
+    # ============================================================
+    # PROJECT MONITOR
+    # ============================================================
+
+    def show_project_monitor(self):
+        for widget in self.content.winfo_children():
+            widget.destroy()
+
+        frame = ctk.CTkFrame(self.content, corner_radius=10)
+        frame.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
+        frame.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(frame, text="Monitor de Projet", font=("Segoe UI", 16, "bold")).grid(
+            row=0, column=0, columnspan=2, pady=20
+        )
+
+        # Sélection projet
+        ctk.CTkLabel(frame, text="Sélectionner un projet", font=("Segoe UI", 12)).grid(
+            row=1, column=0, padx=20, pady=5, sticky="w"
+        )
+
+        projets = list(Path(PROJECTS_PATH).glob("*")) if Path(PROJECTS_PATH).exists() else []
+        projets_opts = [p.name for p in projets if (p / "project.json").exists()]
+
+        if projets_opts:
+            projet_var = ctk.StringVar(value=projets_opts[0] if projets_opts else "")
+            ctk.CTkOptionMenu(frame, variable=projet_var, values=projets_opts).grid(
+                row=1, column=1, padx=20, pady=5, sticky="ew"
+            )
+
+            def lancer_monitor():
+                projet_path = os.path.join(PROJECTS_PATH, projet_var.get())
+                from modules.monitoring.project_monitor import ProjectMonitor, create_monitor_gui
+                monitor = ProjectMonitor(projet_path)
+                create_monitor_gui(monitor)
+                monitor.start()
+                self.log(f"Monitor lancé pour: {projet_var.get()}")
+
+            ctk.CTkButton(frame, text="Lancer le monitor", command=lancer_monitor).grid(
+                row=2, column=0, columnspan=2, pady=20
+            )
+        else:
+            ctk.CTkLabel(frame, text="Aucun projet disponible", text_color="#ef4444").grid(
+                row=2, column=0, columnspan=2, pady=20
+            )
+
+        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).grid(
+            row=3, column=0, columnspan=2, pady=10
+        )
 
 
 def main():

@@ -28,12 +28,21 @@ VOIX_MAP_SHORTS = {
     "9": {"moteur": "edge", "voix": "en_GB_ryan"},
 }
 
+# === VOIX CLONÉES ===
+CLONED_VOICES = []
+# === FIN VOIX CLONÉES ===
+
 def get_voix_label(voix_id):
     """Retourne le label d'une voix a partir de son ID"""
     return VOIX_DISPONIBLES.get(voix_id, {}).get("label", "Voix inconnue")
 
 def get_voix_config(voix_id, moteur_par_defaut="edge"):
     """Retourne la configuration complete d'une voix"""
+    # Vérifier d'abord les voix clonées
+    for v in CLONED_VOICES:
+        if v.get("key") == voix_id:
+            return {"moteur": "xtts", "voix": voix_id}
+
     if voix_id in VOIX_DISPONIBLES:
         return VOIX_DISPONIBLES[voix_id]
     return {"moteur": moteur_par_defaut, "voix": "fr_FR_henri"}
