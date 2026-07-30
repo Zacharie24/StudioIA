@@ -31,7 +31,17 @@
     "omniprésence", "omnipresence", "susmentionné", "aforementioned",
     "nonobstant", "prérogative", "consubstantiel", "eschatologique",
     "sotériologique", "herméneutique", "paradigme", "syncrétisme",
-    "ontologique", "téléologique", "épistémologique"
+    "ontologique", "téléologique", "épistémologique",
+    "proposition", "Voici ma", "Je vais te parler", "Aujourd'hui je veux",
+    "Nous allons voir", "Aujourd'hui on va", "On va discuter",
+    "Voici ma suggestion", "Je propose", "Laissez-moi vous parler",
+    "Today I want to talk", "Here is my suggestion", "I propose",
+    "nous partagerons", "nous allons partager", "dans ce short",
+    "dans notre short", "dans cette video", "on va decouvrir",
+    "Aujourd'hui on va", "Nous allons voir", "Je vais vous montrer",
+    "je vais vous presenter", "nous allons presenter",
+    "Here is what we will", "In this short we will",
+    "we will share", "we are going to"
   ],
   "mots_de_remplacement": {
     "omniprésence": "présence partout",

@@ -1,5 +1,6 @@
 ﻿import json, os, sys, random, requests
 from pathlib import Path
+from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 
 def log(msg):

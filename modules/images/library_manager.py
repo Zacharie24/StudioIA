@@ -1,6 +1,13 @@
 ﻿import json, os, sys, requests, shutil, random, gc, time
 from pathlib import Path
-from ..api_keys import PEXELS_KEY, UNSPLASH_KEY
+
+# Support relative imports when called as module or direct
+try:
+    from ..api_keys import PEXELS_KEY, UNSPLASH_KEY
+except (ImportError, ValueError):
+    # When called directly from PowerShell, api_keys is in parent modules/
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from api_keys import PEXELS_KEY, UNSPLASH_KEY
 
 # Timeout pour les requêtes IA (évite les blocages)
 OLLAMA_TIMEOUT = 60

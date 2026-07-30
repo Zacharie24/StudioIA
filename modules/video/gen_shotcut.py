@@ -5,6 +5,15 @@ FFMPEG    = "C:\\StudioIA\\tools\\ffmpeg\\ffmpeg.exe"
 SHOTCUT   = "C:\\Program Files\\Shotcut\\shotcut.exe"
 MUSIC_DIR = "C:\\StudioIA\\assets\\music"
 
+def get_projet_musique(project_path):
+    """Chercher la musique ComposIA dans le dossier audio du projet"""
+    audio_dir = Path(project_path) / "audio"
+    if audio_dir.exists():
+        fichiers = list(audio_dir.glob("musique_fond*.mp3")) + list(audio_dir.glob("musique_fond*.wav"))
+        if fichiers:
+            return str(fichiers[0])
+    return None
+
 def lire_json(path):
     with open(path, "r", encoding="utf-8-sig") as f:
         return json.load(f)
@@ -117,6 +126,10 @@ def generer_mlt(project_path, auto=False):
     sujet     = data.get("sujet", "Projet")
     langue    = data.get("langue", "fr")
     lang_code = "fre" if langue == "fr" else "eng"
+
+    # Utiliser export/video pour les vidéos longues
+    export_dir = os.path.join(project_path, "export", "video")
+    os.makedirs(export_dir, exist_ok=True)
     mlt_path  = os.path.join(export_dir, f"{projet_id}_shotcut.mlt")
 
     if auto:
@@ -171,7 +184,11 @@ def generer_mlt(project_path, auto=False):
     hh=int(curseur//3600); mm=int((curseur%3600)//60); ss=curseur%60
     tc_total   = f"{hh:02d}:{mm:02d}:{ss:06.3f}"
     srt_global = fusionner_srt(items)
-    musique    = choisir_musique()
+
+    # Chercher d'abord la musique ComposIA du projet, sinon assets/music
+    musique = get_projet_musique(project_path)
+    if not musique:
+        musique = choisir_musique()
 
     x = []
     x.append('<?xml version="1.0" standalone="no"?>')
@@ -334,6 +351,8 @@ def generer_mlt(project_path, auto=False):
         subprocess.Popen([SHOTCUT, mlt_path])
         print("Shotcut ouvert !")
 
+    return mlt_path
+
 
 def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path, video_path, config):
     """
@@ -350,7 +369,7 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
     music_volume = config.get("music_volume", 0.15)
 
     # Dossier export
-    export_dir = Path(project_path) / "export"
+    export_dir = Path(project_path) / "export" / "shorts"
     export_dir.mkdir(parents=True, exist_ok=True)
 
     # Nom du fichier shotcut
@@ -386,7 +405,9 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
     x.append(f'  <chain id="chain_voix" out="{tc}">')
     x.append(f'    <property name="length">{tc}</property>')
     x.append(f'    <property name="eof">pause</property>')
-    x.append(f'    <property name="resource">{audio_path.replace("\\","/")}</property>')
+    # Prepare path for XML (replace backslashes with forward slashes)
+    audio_path_xml = audio_path.replace("\\", "/")
+    x.append(f'    <property name="resource">{audio_path_xml}</property>')
     x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
     x.append(f'    <property name="meta.media.0.codec.name">{meta_audio["codec_name"]}</property>')
     x.append(f'    <property name="meta.media.0.codec.sample_rate">{meta_audio["sample_rate"]}</property>')
@@ -402,7 +423,9 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
     x.append(f'  <producer id="img_video" in="00:00:00.000" out="{tc}">')
     x.append(f'    <property name="length">{tc}</property>')
     x.append(f'    <property name="eof">pause</property>')
-    x.append(f'    <property name="resource">{image_path.replace("\\","/")}</property>')
+    # Prepare path for XML
+    image_path_xml = image_path.replace("\\", "/")
+    x.append(f'    <property name="resource">{image_path_xml}</property>')
     x.append(f'    <property name="ttl">1</property>')
     x.append(f'    <property name="aspect_ratio">1</property>')
     x.append(f'    <property name="seekable">1</property>')
@@ -415,7 +438,9 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
     x.append(f'  <chain id="chain_video" out="{tc}">')
     x.append(f'    <property name="length">{tc}</property>')
     x.append(f'    <property name="eof">pause</property>')
-    x.append(f'    <property name="resource">{video_path.replace("\\","/")}</property>')
+    # Prepare path for XML
+    video_path_xml = video_path.replace("\\", "/")
+    x.append(f'    <property name="resource">{video_path_xml}</property>')
     x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
     x.append(f'    <property name="meta.media.0.codec.name">{meta_video["codec_name"]}</property>')
     x.append(f'    <property name="meta.media.0.codec.sample_rate">{meta_video["sample_rate"]}</property>')
@@ -435,10 +460,13 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
         # Convertir le volume (0.15 = -16dB approx)
         volume_db = int(20 * math.log10(music_volume) * 10) / 10 if music_volume > 0 else -100
 
+        # Prepare path for XML
+        music_path_xml = music_path.replace("\\", "/")
+
         x.append(f'  <chain id="chain_music" out="{tc}">')
         x.append(f'    <property name="length">{tc}</property>')
         x.append(f'    <property name="eof">loop</property>')
-        x.append(f'    <property name="resource">{music_path.replace("\\","/")}</property>')
+        x.append(f'    <property name="resource">{music_path_xml}</property>')
         x.append(f'    <property name="mlt_service">avformat-novalidate</property>')
         x.append(f'    <property name="meta.media.0.codec.name">{meta_m["codec_name"]}</property>')
         x.append(f'    <property name="seekable">1</property>')
@@ -498,7 +526,23 @@ def generer_mlt_for_short(project_path, short_idx, titre, audio_path, image_path
         print(f"[SHOTCUT] Shotcut ouvert !")
 
 
+def detect_project_type(project_path):
+    """Detecte si c'est un projet video ou shorts"""
+    pjson = os.path.join(project_path, "project.json")
+    planjson = os.path.join(project_path, "plan.json")
+    if os.path.exists(pjson):
+        return "video"
+    elif os.path.exists(planjson):
+        return "shorts"
+    return None
+
 if __name__ == "__main__":
     project_path = sys.argv[1] if len(sys.argv) > 1 else "C:\\StudioIA\\projects\\video_20260614_074242"
     auto = len(sys.argv) > 2 and sys.argv[2] == "--auto"
-    generer_mlt(project_path, auto=auto)
+
+    project_type = detect_project_type(project_path)
+    if project_type == "shorts":
+        # Projets Shorts ont deja genere les Shotcuts
+        print(f"[SHOTCUT] Projet Shorts detecte - deja genere")
+    else:
+        generer_mlt(project_path, auto=auto)

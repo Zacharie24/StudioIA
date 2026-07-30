@@ -1,6 +1,10 @@
 ﻿import json, os, sys, subprocess, shutil, random
 from pathlib import Path
 
+# Import audio cleanup module
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "audio"))
+from audio_cleanup import get_combined_audio_filter, nettoyer_audio_complet, verifier_audio_avec_whisper
+
 FFMPEG = "C:\\StudioIA\\tools\\ffmpeg\\ffmpeg.exe"
 
 def log(msg):
@@ -125,6 +129,17 @@ def fix_srt(srt_path, output_path, max_chars=42):
         log(f"Erreur SRT fix: {e}")
         return False
 
+def get_denoiser_af(config):
+    """Retourne le filtre audio FFmpeg pour le denoiser (léger)"""
+    if not config.get("denoiser_enabled", False):
+        return None
+    strength = config.get("denoiser_strength", "light")
+    # NOUVEAUX seuils conservateurs — ne pas casser la voix
+    nf_map = {"light": "-42", "medium": "-38", "strong": "-35"}
+    nf = nf_map.get(strength, "-42")
+    # highpass=60 garde les basses naturelles de la voix
+    return f"highpass=f=60,afftdn=nf={nf}:nt=w"
+
 def get_duree_audio(wav_path):
     result = subprocess.run([FFMPEG, "-i", wav_path], capture_output=True, text=True)
     for line in result.stderr.split("\n"):
@@ -140,7 +155,10 @@ def get_filtre_video_simple(w, h):
 
 def construire_segment(img_path, audio_path, srt_path, output_path,
                        kenburns, particules, style_st, resolution,
-                       logo_path="", langue="fr", nom_chaine="", crf="23", preset="fast"):
+                       logo_path="", langue="fr", nom_chaine="", crf="23", preset="fast",
+                       config=None):
+    if config is None:
+        config = {}
     w, h = resolution.split("x")
     duree = get_duree_audio(audio_path)
 
@@ -161,9 +179,9 @@ def construire_segment(img_path, audio_path, srt_path, output_path,
         couleur = style_st["couleur"]
         contour = style_st["contour"]
         taille  = style_st["taille"]
-        # Utiliser la taille depuis config si disponible, sinon utiliser celle du style
-        taille_final = config.get("subtitle_size", taille) if 'config' in dir() else taille
-        margev_final = config.get("subtitle_margin", 40) if 'config' in dir() else 40
+        # Utiliser la taille depuis config (sinon valeur du style)
+        taille_final = config.get("subtitle_size", taille)
+        margev_final = config.get("subtitle_margin", 40)
         vf += f",subtitles='{srt_escaped}':force_style='FontName=Arial,FontSize={taille_final},PrimaryColour={couleur},OutlineColour={contour},Outline=2,Shadow=1,Alignment=2,MarginV={margev_final},BorderStyle=1'"
 
     # Watermark texte si pas de logo
@@ -179,8 +197,14 @@ def construire_segment(img_path, audio_path, srt_path, output_path,
         "-r", "25", "-t", str(duree),
         "-c:a", "aac", "-b:a", "192k",
         "-shortest", "-movflags", "+faststart",
-        output_path
     ]
+
+    # Ajouter le denoiser + gate audio si configuré (combiné)
+    combined_af = get_combined_audio_filter(config)
+    if combined_af:
+        cmd.extend(["-af", combined_af])
+
+    cmd.append(output_path)
 
     # Ajouter logo PNG si present
     if logo_path and os.path.exists(logo_path):
@@ -196,8 +220,11 @@ def construire_segment(img_path, audio_path, srt_path, output_path,
             "-r", "25", "-t", str(duree),
             "-c:a", "aac", "-b:a", "192k",
             "-shortest", "-movflags", "+faststart",
-            output_path
         ]
+        # Ajouter le denoiser + gate audio si configuré
+        if combined_af:
+            cmd.extend(["-af", combined_af])
+        cmd.append(output_path)
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -214,61 +241,31 @@ def fusionner_videos(segments, output_path, temp_dir):
     result = subprocess.run(cmd, capture_output=True, text=True)
     return result.returncode == 0
 
-def ajouter_musique(video_path, music_path, output_path, music_volume=0.15, voice_volume=1.0, reverb=0.3, delay=0.2, eq_preset="normal"):
+def ajouter_musique(video_path, music_path, output_path, music_volume=0.15, voice_volume=1.0, reverb=0.0, delay=0.0, eq_preset="normal"):
     """
     Ajoute de la musique de fond à une vidéo avec mixage contrôlé.
-    Supporte également l'ajout d'effets audio (réverbe, delay, EQ).
+    CORRECTION : PAS de reverb/delay sur la voix — on garde la voix naturelle.
     """
-    # Ajuster le volume de la voix originale avant mixage
     voice_vol_str = f"{voice_volume:.1f}"
     music_vol_str = f"{music_volume:.2f}"
 
-    # Construction du filtre complexe pour l'audio
-    # Étape 1: Ajuster les volumes
-    # Étape 2: Ajouter effets (réverbe, delay selon preset)
-    # Étape 3: Mixer voix + musique
-
-    # Effets audio
-    audio_filters = []
-
-    # Réverbe: addedif filter pour réverbe légère
-    if reverb > 0:
-        # addedif: delay + decay (réverbe simulée)
-        decay = 1 - reverb * 0.5
-        audio_filters.append(f"adecorator=level_in=0.8:level_out=0.8:mode=a:delay={int(reverb*300)}:decay={decay:.2f}")
-
-    # Delay (echo léger)
-    if delay > 0:
-        delay_ms = int(delay * 300)
-        feedback = delay * 0.3
-        audio_filters.append(f"adelay={delay_ms}|{delay_ms}:feedback={feedback:.2f}")
-
-    # EQ - presets simples
+    # EQ léger sur la musique (pas sur la voix)
+    music_eq = ""
     if eq_preset == "chaleur":
-        # Boost basses, coupe aigus léger
-        audio_filters.append("equalizer=f=100:width_type=h:width=200:g=2")
+        music_eq = ",equalizer=f=100:width_type=h:width=200:g=2"
     elif eq_preset == "clarte":
-        # Boost aigus
-        audio_filters.append("equalizer=f=10000:width_type=h:width=2000:g=-2")
+        music_eq = ",equalizer=f=10000:width_type=h:width=2000:g=-2"
     elif eq_preset == "basses":
-        # Boost basses significatif
-        audio_filters.append("equalizer=f=60:width_type=h:width=100:g=4")
+        music_eq = ",equalizer=f=60:width_type=h:width=100:g=4"
     elif eq_preset == "voix":
-        # Médiums accentués pour la voix
-        audio_filters.append("equalizer=f=1000:width_type=h:width=500:g=3")
+        music_eq = ",equalizer=f=1000:width_type=h:width=500:g=3"
 
-    # Filtrage musique
-    music_filter = f"[1:a]volume={music_vol_str}"
-    if audio_filters:
-        music_filter += "," + ",".join(audio_filters)
-    music_filter += "[music]"
-
-    # Mixage avec préservation du volume de la voix
+    # Mixage SIMPLE : voix (volume ajusté) + musique (volume bas) — PAS d'effets
     cmd = [
         FFMPEG, "-y", "-i", video_path,
         "-stream_loop", "-1", "-i", music_path,
         "-filter_complex",
-        f"[0:a]volume={voice_vol_str}[voice];{music_filter};[voice][music]amix=inputs=2:duration=first:dropout_transition=3[aout]",
+        f"[0:a]volume={voice_vol_str}[voice];[1:a]volume={music_vol_str}{music_eq}[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=3[aout]",
         "-map", "0:v", "-map", "[aout]",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
         "-shortest", output_path
@@ -281,35 +278,45 @@ def choisir_image(images_data, index):
     if not bgs: return None
     return bgs[index % len(bgs)]["fichier"]
 
-def choisir_musique(music_path):
+def choisir_musique(music_path, project_path=None):
+    """Choisir une musique : d'abord ComposIA dans audio/, puis music_path"""
+    # 1. Chercher musique ComposIA dans le dossier audio du projet
+    if project_path:
+        audio_dir = Path(project_path) / "audio"
+        if audio_dir.exists():
+            fichiers = list(audio_dir.glob("musique_fond*.mp3")) + list(audio_dir.glob("musique_fond*.wav"))
+            if fichiers:
+                return str(fichiers[0])
+
+    # 2. Fallback vers le chemin de config
     music_dir = Path(music_path)
     if not music_dir.exists(): return None
     fichiers = list(music_dir.glob("*.mp3")) + list(music_dir.glob("*.wav"))
     return str(fichiers[0]) if fichiers else None
 
-def choisir_style():
+def choisir_style(defaut="7"):
     import sys
     sys.path.insert(0, "C:\\StudioIA\\modules\\utils")
     from timeout_input import choisir_avec_timeout
     print("\n[VIDEO] Style sous-titres :")
     for k, v in STYLES_SOUS_TITRES.items():
         print(f"  [{k}] {v['nom']}")
-    choix = choisir_avec_timeout(STYLES_SOUS_TITRES, "7", 10, "Style sous-titres")
+    choix = choisir_avec_timeout(STYLES_SOUS_TITRES, defaut, 10, "Style sous-titres")
     if choix == "7":
         return random.choice([v for k,v in STYLES_SOUS_TITRES.items() if k != "7"])
     return STYLES_SOUS_TITRES.get(choix, STYLES_SOUS_TITRES["1"])
 
-def choisir_particules():
+def choisir_particules(defaut="5"):
     from timeout_input import choisir_avec_timeout
     print("\n[VIDEO] Effet particules :")
     for k, v in EFFETS_PARTICULES.items():
         print(f"  [{k}] {v}")
-    choix = choisir_avec_timeout(EFFETS_PARTICULES, "5", 10, "Effet particules")
+    choix = choisir_avec_timeout(EFFETS_PARTICULES, defaut, 10, "Effet particules")
     if choix == "5":
         return random.choice([v for k,v in EFFETS_PARTICULES.items() if k not in ["5","6"]])
     return EFFETS_PARTICULES.get(choix, "aucun")
 
-def choisir_kenburns():
+def choisir_kenburns(defaut="8"):
     from timeout_input import choisir_avec_timeout
     print("\n[VIDEO] Mouvement image :")
     for i, e in enumerate(EFFETS_KENBURNS, 1):
@@ -317,7 +324,7 @@ def choisir_kenburns():
     print("  [8] Aleatoire par chapitre")
     opts = {str(i+1): e for i, e in enumerate(EFFETS_KENBURNS)}
     opts["8"] = "aleatoire"
-    choix = choisir_avec_timeout(opts, "8", 10, "Mouvement image")
+    choix = choisir_avec_timeout(opts, defaut, 10, "Mouvement image")
     if choix == "8": return "aleatoire"
     try: return EFFETS_KENBURNS[int(choix)-1]
     except: return "aleatoire"
@@ -371,7 +378,7 @@ def main():
         nom_chaine = "Unspoken"
 
     temp_dir   = os.path.join(project_path, "temp_video")
-    export_dir = os.path.join(project_path, "export")
+    export_dir = os.path.join(project_path, "export", "video")
     os.makedirs(temp_dir, exist_ok=True)
     os.makedirs(export_dir, exist_ok=True)
 
@@ -385,9 +392,10 @@ def main():
         kenburns   = kb_map.get(sys.argv[4] if len(sys.argv) > 4 else "8", "aleatoire")
         logo_path  = sys.argv[5] if len(sys.argv) > 5 else ""
     else:
-        style_st   = choisir_style()
-        particules = choisir_particules()
-        kenburns   = choisir_kenburns()
+        # Valeurs par defaut si pas de parametres ligne de commande
+        style_st   = choisir_style("7")
+        particules = choisir_particules("5")
+        kenburns   = choisir_kenburns("8")
 
     log(f"Sous-titres : {style_st['nom']}")
     log(f"Particules  : {particules}")
@@ -432,7 +440,7 @@ def main():
             img_path, audio_path, srt_path, seg_output,
             kb, particules, style_st, resolution,
             logo_path, langue, nom_chaine,
-            crf=crf, preset=preset
+            crf=crf, preset=preset, config=config
         )
         if ok:
             segments_ok.append(seg_output)
@@ -448,10 +456,12 @@ def main():
 
     log(f"Fusion {len(segments_ok)} segments...")
     video_brute  = os.path.join(temp_dir, "video_brute.mp4")
-    video_finale = os.path.join(export_dir, f"{data['id']}_final.mp4")
+    # Utiliser le nom lisible (sujet) pour le nom de la vidéo finale
+    nom_lisible = data.get("nom_lisible", data.get("sujet", "video")).replace(" ", "_").replace("/", "_")
+    video_finale = os.path.join(export_dir, f"{nom_lisible}_final.mp4")
     fusionner_videos(segments_ok, video_brute, temp_dir)
 
-    music_file = choisir_musique(config.get("music_path", ""))
+    music_file = choisir_musique(config.get("music_path", ""), project_path)
     if music_file:
         log(f"Musique : {os.path.basename(music_file)}")
         # Récupérer les paramètres audio depuis config
@@ -472,13 +482,27 @@ def main():
     shutil.rmtree(temp_dir, ignore_errors=True)
 
     data["etapes"]["video"] = "termine"
-    data["fichier_final"]   = f"export/{data['id']}_final.mp4"
+    data["fichier_final"]   = f"export/{nom_lisible}_final.mp4"
     ecrire_json(pjson, data)
 
     taille = os.path.getsize(video_finale) / (1024*1024)
     log(f"Video finale : {video_finale}")
     log(f"Taille       : {taille:.1f} Mo")
     log("VIDEO TERMINEE !")
+
+    # Verification Whisper post-traitement
+    if config.get("verification_enabled", True):
+        log("\n=== VERIFICATION AUDIO WHISPER ===")
+        try:
+            result_whisper = verifier_audio_avec_whisper(project_path, config)
+            if result_whisper.get("problemes", 0) > 0:
+                log(f"⚠  {result_whisper['problemes']} segments problématiques")
+            else:
+                log("✅ Vérification audio OK")
+        except Exception as e:
+            log(f"Erreur vérification: {e}")
+    else:
+        log("Vérification Whisper désactivée")
 
     # Generer projet Shotcut automatiquement
     log("Generation projet Shotcut...")

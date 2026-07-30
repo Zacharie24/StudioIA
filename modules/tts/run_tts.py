@@ -1,7 +1,13 @@
 ﻿import json, os, sys, shutil, subprocess
 from pathlib import Path
 from datetime import datetime
-from .voix_config import VOIX_DISPONIBLES
+
+# Support relative imports when called as module or direct
+try:
+    from .voix_config import VOIX_DISPONIBLES
+except (ImportError, ValueError):
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from tts.voix_config import VOIX_DISPONIBLES
 
 def log(msg):
     print(f"[TTS] {msg}")

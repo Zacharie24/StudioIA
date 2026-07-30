@@ -1,4 +1,4 @@
-﻿import os, requests, zipfile, shutil, sys
+﻿import os, requests, shutil, sys
 from pathlib import Path
 
 # Fix pour imports relatifs quand exécuté directement
@@ -16,15 +16,16 @@ FONTS_DIR  = "C:\\StudioIA\\assets\\fonts"
 MUSIC_DIR  = "C:\\StudioIA\\assets\\music"
 BG_DIR     = "C:\\StudioIA\\assets\\backgrounds"
 
-# Polices gratuites Google Fonts
+# Polices gratuites Google Fonts (via GitHub - google/fonts)
+# Format: nom -> liste de dossiers dans ofl/ pour cette police
 POLICES = {
-    "Cinzel":           "https://fonts.google.com/download?family=Cinzel",
-    "Cormorant":        "https://fonts.google.com/download?family=Cormorant+Garamond",
-    "Playfair":         "https://fonts.google.com/download?family=Playfair+Display",
-    "Montserrat":       "https://fonts.google.com/download?family=Montserrat",
-    "Lora":             "https://fonts.google.com/download?family=Lora",
-    "Oswald":           "https://fonts.google.com/download?family=Oswald",
-    "Raleway":          "https://fonts.google.com/download?family=Raleway",
+    "Cinzel":           ["ofl/cinzel", "Cinzel"],
+    "Cormorant":        ["ofl/cormorantgaramond", "CormorantGaramant"],
+    "Playfair":         ["ofl/playfairdisplay", "PlayfairDisplay"],
+    "Montserrat":       ["ofl/montserrat", "Montserrat"],
+    "Lora":             ["ofl/lora", "Lora"],
+    "Oswald":           ["ofl/oswald", "Oswald"],
+    "Raleway":          ["ofl/raleway", "Raleway"],
 }
 
 # Musiques de fond gratuites (Free Music Archive / ccMixter)
@@ -47,21 +48,44 @@ IMAGES_SUPP = {
 def telecharger_polices():
     os.makedirs(FONTS_DIR, exist_ok=True)
     log("Telechargement polices Google Fonts...")
-    for nom, url in POLICES.items():
-        zip_path = os.path.join(FONTS_DIR, f"{nom}.zip")
+    for nom, paths in POLICES.items():
+        font_dir = paths[0]  # Ex: "ofl/cinzel"
+        font_name = paths[1]  # Ex: "Cinzel"
         dest_dir = os.path.join(FONTS_DIR, nom)
         if os.path.exists(dest_dir):
             log(f"  {nom} deja installe")
             continue
         try:
             log(f"  Telechargement {nom}...")
-            r = requests.get(url, timeout=30)
-            with open(zip_path, "wb") as f:
-                f.write(r.content)
-            with zipfile.ZipFile(zip_path, 'r') as z:
-                z.extractall(dest_dir)
-            os.remove(zip_path)
-            log(f"  OK : {nom}")
+            # Obtenir la liste des fichiers via GitHub API
+            api_url = f"https://api.github.com/repos/google/fonts/contents/{font_dir}"
+            r = requests.get(api_url, timeout=30)
+            data = r.json()
+
+            # Télécharger les fichiers .ttf
+            ttf_files = [f for f in data if f.get('name', '').endswith('.ttf')]
+            if not ttf_files:
+                log(f"  ECHEC {nom}: Aucun fichier .ttf trouvé")
+                continue
+
+            os.makedirs(dest_dir, exist_ok=True)
+            downloaded = 0
+            for file_info in ttf_files:
+                download_url = file_info.get('download_url', '')
+                if download_url:
+                    try:
+                        file_r = requests.get(download_url, timeout=30)
+                        file_path = os.path.join(dest_dir, file_info['name'])
+                        with open(file_path, "wb") as f:
+                            f.write(file_r.content)
+                        downloaded += 1
+                    except:
+                        pass
+
+            if downloaded > 0:
+                log(f"  OK : {nom} ({downloaded} fichiers)")
+            else:
+                log(f"  ECHEC {nom}: Aucun fichier téléchargé")
         except Exception as e:
             log(f"  ECHEC {nom} : {e}")
 

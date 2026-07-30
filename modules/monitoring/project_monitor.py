@@ -159,8 +159,17 @@ class ProjectMonitor:
         cpu_values = [d["cpu_percent"] for d in self.data]
         mem_values = [d["memory"]["used_mb"] for d in self.data]
 
+        # Calculer la durée correctement (désormais stockée comme datetime, pas str)
+        duration = 0
+        if self.start_time:
+            try:
+                start_dt = datetime.fromisoformat(self.start_time) if isinstance(self.start_time, str) else self.start_time
+                duration = (datetime.now() - start_dt).total_seconds()
+            except:
+                duration = 0
+
         return {
-            "duration_seconds": (datetime.now().isoformat() - self.start_time) if self.start_time else 0,
+            "duration_seconds": duration,
             "samples_count": len(self.data),
             "cpu_avg": round(sum(cpu_values) / len(cpu_values), 1) if cpu_values else 0,
             "cpu_max": round(max(cpu_values), 1) if cpu_values else 0,
@@ -273,7 +282,11 @@ def create_monitor_gui(monitor):
             )
 
         if monitor.start_time:
-            elapsed = (datetime.now().isoformat() - monitor.start_time) if monitor.start_time else 0
+            try:
+                start_dt = datetime.fromisoformat(monitor.start_time) if isinstance(monitor.start_time, str) else monitor.start_time
+                elapsed = (datetime.now() - start_dt).total_seconds()
+            except:
+                elapsed = 0
             labels["duration"].configure(text=f"Durée: {elapsed:.1f}s")
 
         window.after(500, update_metrics)

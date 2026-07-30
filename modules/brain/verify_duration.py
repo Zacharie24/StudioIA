@@ -58,7 +58,7 @@ def main():
     config = lire_json("C:\\StudioIA\\config.json")
     data = lire_json(pjson)
 
-    duree = config.get("target_duration_minutes", 30)
+    duree = data.get("meta", {}).get("duree_cible", config.get("target_duration_minutes", 30))
     chapitres = data.get("chapitres", [])
     nb_chapitres = len(chapitres)
 

@@ -192,7 +192,7 @@ class StudioIAApp(ctk.CTk):
         stats_frame.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
 
         projets = list(Path(PROJECTS_PATH).glob("*")) if Path(PROJECTS_PATH).exists() else []
-        projets_termines = sum(1 for p in projets if (Path(p) / "export").exists())
+        projets_termines = sum(1 for p in projets if list((Path(p) / "export").rglob("*_final.mp4")) or list((Path(p) / "export" / "shorts").glob("*.mp4")))
         projets_encours = len(projets) - projets_termines
 
         stats_text = f"Total projets: {len(projets)} | Terminés: {projets_termines} | En cours: {projets_encours}"
@@ -288,7 +288,7 @@ class StudioIAApp(ctk.CTk):
             row=4, column=0, padx=15, pady=(20, 5), sticky="w"
         )
         duree_var = ctk.StringVar(value="30")
-        ctk.CTkOptionMenu(frame, variable=duree_var, values=["15", "30", "45", "60", "90"]).grid(
+        ctk.CTkOptionMenu(frame, variable=duree_var, values=["10", "15", "20", "30", "45", "60", "75", "90"]).grid(
             row=5, column=0, padx=15, pady=5, sticky="w"
         )
 
@@ -348,7 +348,10 @@ class StudioIAApp(ctk.CTk):
 
         self.log(f"Création du projet: {sujet}")
 
-        project_id = f"video_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        # Générer un nom court à partir du sujet pour le dossier et l'id
+        sys.path.insert(0, "C:\\StudioIA\\modules\\brain")
+        from name_project import generer_nom_court
+        project_id = generer_nom_court(sujet, "fr")
         project_path = Path(PROJECTS_PATH) / project_id
         project_path.mkdir(parents=True, exist_ok=True)
 
@@ -365,7 +368,7 @@ class StudioIAApp(ctk.CTk):
             "langue": langue,
             "type_contenu": type_contenu,
             "statut": "en_cours",
-            "etapes": {"script": "en_attente", "audio": "en_attente", "images": "en_attente", "video": "en_attente", "thumbnail": "en_attente"},
+            "etapes": {"script": "en_attente", "chapitres": "en_attente", "audio": "en_attente", "musique_fond": "en_attente", "images": "en_attente", "video": "en_attente", "thumbnail": "en_attente"},
             "meta": {"duree_cible": int(duree)},
             "chapitres": [],
             "config_locale": {"voix": voice}
@@ -379,8 +382,18 @@ class StudioIAApp(ctk.CTk):
         self._run_pipeline(project_path, quality)
 
     def _run_pipeline(self, project_path, quality="1"):
-        """Run the complete pipeline with low resource optimization"""
+        """Run the complete pipeline with step status checking."""
         self.log(f"Pipeline: {project_path.name}")
+
+        # Charger l'état du projet
+        pjson = os.path.join(project_path, "project.json")
+        try:
+            with open(pjson, "r", encoding="utf-8") as f:
+                project = json.load(f)
+        except:
+            project = {"etapes": {}}
+
+        etapes = project.get("etapes", {})
 
         # Set low resource config if selected
         crf = "28" if quality == "1" else "23" if quality == "2" else "18"
@@ -390,40 +403,93 @@ class StudioIAApp(ctk.CTk):
         self.log(f"Configuration: CRF {crf}, {preset}, Zoompan: {use_zoompan}")
 
         # Step 1: Script
-        self.log("Étape 1/5: Génération du script...")
-        self._run_step("C:\\StudioIA\\modules\\brain\\generate_script.py", project_path)
+        if etapes.get("script") != "termine":
+            self.log("Étape 1/5: Génération du script...")
+            self._run_step("C:\\StudioIA\\modules\\brain\\generate_script.py", project_path)
+            if not self._check_step_ok(pjson, "script"):
+                self.log("ÉCHEC à l'étape Script - abandon du pipeline")
+                return
+        else:
+            self.log("Étape 1/5: Script déjà terminé, on saute.")
 
         # Step 2: Audio
-        self.log("Étape 2/5: Génération audio TTS...")
-        self._run_step("C:\\StudioIA\\modules\\tts\\run_tts.py", project_path)
+        if etapes.get("audio") != "termine":
+            self.log("Étape 2/5: Génération audio TTS...")
+            self._run_step("C:\\StudioIA\\modules\\tts\\run_tts.py", project_path)
+            if not self._check_step_ok(pjson, "audio"):
+                self.log("ÉCHEC à l'étape Audio - abandon du pipeline")
+                return
+        else:
+            self.log("Étape 2/5: Audio déjà terminé, on saute.")
 
-        # Step 3: Images
-        self.log("Étape 3/5: Téléchargement images...")
-        self._run_step("C:\\StudioIA\\modules\\images\\library_manager.py", project_path)
+        # Step 3: Audio (ComposIA musique de fond)
+        if etapes.get("musique_fond") != "termine":
+            self.log("Étape 3/5: Génération musique de fond (ComposIA)...")
+            self._run_step("C:\\StudioIA\\modules\\audio\\composia_config.py", project_path)
+        else:
+            self.log("Étape 3/5: Musique déjà générée, on saute.")
 
-        # Step 4: Video
-        self.log("Étape 4/5: Montage vidéo...")
-        self._run_step("C:\\StudioIA\\modules\\video\\build_video.py", project_path)
+        # Step 4: Images
+        if etapes.get("images") != "termine":
+            self.log("Étape 4/5: Téléchargement images...")
+            self._run_step("C:\\StudioIA\\modules\\images\\library_manager.py", project_path)
+            if not self._check_step_ok(pjson, "images"):
+                self.log("ÉCHEC à l'étape Images - abandon du pipeline")
+                return
+        else:
+            self.log("Étape 4/5: Images déjà téléchargées, on saute.")
 
-        # Step 5: Thumbnail
-        self.log("Étape 5/5: Génération thumbnail...")
-        self._run_step("C:\\StudioIA\\modules\\thumbnail\\thumbnail_builder.py", project_path)
+        # Step 5: Video
+        if etapes.get("video") != "termine":
+            self.log("Étape 5/5: Montage vidéo...")
+            self._run_step("C:\\StudioIA\\modules\\video\\build_video.py", project_path)
+            if not self._check_step_ok(pjson, "video"):
+                self.log("ÉCHEC à l'étape Vidéo")
+                return
+        else:
+            self.log("Étape 5/5: Vidéo déjà montée, on saute.")
+
+        # Thumbnail
+        if etapes.get("thumbnail") != "termine":
+            self.log("Étape: Génération thumbnail...")
+            self._run_step("C:\\StudioIA\\modules\\thumbnail\\thumbnail_builder.py", project_path)
+        else:
+            self.log("Étape: Thumbnail déjà généré, on saute.")
 
         self.log("Pipeline terminé !")
         self.show_main_menu()
 
+    def _check_step_ok(self, pjson, step_name):
+        """Vérifie si une étape est marquée terminée dans project.json"""
+        try:
+            with open(pjson, "r", encoding="utf-8") as f:
+                proj = json.load(f)
+            return proj.get("etapes", {}).get(step_name) == "termine"
+        except:
+            return False
+
     def _run_step(self, script, project_path):
-        """Run a pipeline step"""
+        """Run a pipeline step with error output"""
         try:
             result = subprocess.run([
                 sys.executable, script, str(project_path)
-            ], capture_output=True, text=True)
+            ], capture_output=True, text=True, timeout=7200)
             if result.returncode == 0:
-                self.log(f"{script.split('/')[-1]}: OK")
+                self.log(f"{os.path.basename(script)}: OK")
             else:
-                self.log(f"{script.split('/')[-1]}: ERREUR")
+                # Afficher les dernières lignes d'erreur
+                stderr_tail = result.stderr.strip()[-500:] if result.stderr.strip() else ""
+                self.log(f"{os.path.basename(script)}: ERREUR (code {result.returncode})")
+                if stderr_tail:
+                    self.log(f"  Dernières erreurs: {stderr_tail}")
+                return False
+            return True
+        except subprocess.TimeoutExpired:
+            self.log(f"{os.path.basename(script)}: TIMEOUT (>2h)")
+            return False
         except Exception as e:
-            self.log(f"Erreur: {e}", "error")
+            self.log(f"Erreur: {e}")
+            return False
 
     # ============================================================
     # CONTINUE PROJECT
@@ -465,7 +531,17 @@ class StudioIAApp(ctk.CTk):
 
     def _resume_project(self, project_path):
         self.log(f"Continuation: {project_path.name}")
-        self._run_pipeline(project_path)
+        # Lire la qualité depuis video_config.json si elle existe
+        vidcfg_path = os.path.join(project_path, "video_config.json")
+        quality = "1"
+        if os.path.exists(vidcfg_path):
+            try:
+                with open(vidcfg_path) as f:
+                    vcfg = json.load(f)
+                quality = vcfg.get("qualite", "1")
+            except:
+                pass
+        self._run_pipeline(project_path, quality)
 
     # ============================================================
     # SETTINGS
@@ -494,8 +570,12 @@ class StudioIAApp(ctk.CTk):
         # VOICE VOLUME
         ctk.CTkLabel(frame, text="Volume voix TTS", font=("Segoe UI", 12)).grid(row=3, column=0, padx=20, pady=5, sticky="w")
         voice_vol_var = ctk.StringVar(value=str(self.config.get("voice_volume", 1.0)))
-        ctk.CTkSlider(frame, from_=0.0, to=2.0, number_steps=20, variable=voice_vol_var).grid(row=3, column=1, padx=20, pady=5, sticky="ew")
-        voice_vol_label = ctk.CTkLabel(frame, text=f"{float(voice_vol_var.get()):.1f}x")
+        voice_vol_value = self.config.get("voice_volume", 1.0)
+        if not isinstance(voice_vol_value, (int, float)):
+            voice_vol_value = 1.0
+        voice_vol_var = ctk.DoubleVar(value=voice_vol_value)
+        ctk.CTkSlider(frame, from_=0.0, to=2.0, number_of_steps=20, variable=voice_vol_var).grid(row=3, column=1, padx=20, pady=5, sticky="ew")
+        voice_vol_label = ctk.CTkLabel(frame, text=f"{voice_vol_value:.1f}x")
         voice_vol_label.grid(row=3, column=2, padx=5, sticky="w")
 
         def update_voice_vol_label(val):
@@ -505,8 +585,12 @@ class StudioIAApp(ctk.CTk):
         # MUSIC VOLUME
         ctk.CTkLabel(frame, text="Volume musique fond", font=("Segoe UI", 12)).grid(row=4, column=0, padx=20, pady=5, sticky="w")
         music_vol_var = ctk.StringVar(value=str(self.config.get("music_volume", 0.15)))
-        ctk.CTkSlider(frame, from_=0.0, to=1.0, number_steps=20, variable=music_vol_var).grid(row=4, column=1, padx=20, pady=5, sticky="ew")
-        music_vol_label = ctk.CTkLabel(frame, text=f"{float(music_vol_var.get()):.1f}x")
+        music_vol_value = self.config.get("music_volume", 0.15)
+        if not isinstance(music_vol_value, (int, float)):
+            music_vol_value = 0.15
+        music_vol_var = ctk.DoubleVar(value=music_vol_value)
+        ctk.CTkSlider(frame, from_=0.0, to=1.0, number_of_steps=20, variable=music_vol_var).grid(row=4, column=1, padx=20, pady=5, sticky="ew")
+        music_vol_label = ctk.CTkLabel(frame, text=f"{music_vol_value:.1f}x")
         music_vol_label.grid(row=4, column=2, padx=5, sticky="w")
 
         def update_music_vol_label(val):
@@ -533,39 +617,68 @@ class StudioIAApp(ctk.CTk):
         # EQ (Simple preset selection)
         ctk.CTkLabel(frame, text="Egaliseur (EQ)", font=("Segoe UI", 11)).grid(row=9, column=0, padx=20, pady=5, sticky="w")
         eq_var = ctk.StringVar(value=self.config.get("eq_preset", "normal"))
-        ctk.CTkOptionMenu(frame, variable=eq_var, values=[
-            ("normal", "Normal"),
-            ("chaleur", "Chaleur"),
-            ("clarte", "Clarté"),
-            ("basses", "Basses renforcées"),
-            ("voix", "Voix prioritaire")
-        ]).grid(row=9, column=1, padx=20, pady=5, sticky="w")
+        eq_options = ["Normal", "Chaleur", "Clarté", "Basses renforcées", "Voix prioritaire"]
+        ctk.CTkOptionMenu(frame, variable=eq_var, values=eq_options).grid(row=9, column=1, padx=20, pady=5, sticky="w")
+
+        # ============================================
+        # NETTOYAGE AUDIO (Denoiser + Gate + Whisper)
+        # ============================================
+        sep_nettoyage = ctk.CTkFrame(frame, height=2, fg_color="#374151")
+        sep_nettoyage.grid(row=10, column=0, columnspan=3, sticky="ew", padx=20, pady=15)
+
+        ctk.CTkLabel(frame, text="Nettoyage Audio", font=("Segoe UI", 12, "bold")).grid(row=11, column=0, columnspan=2, pady=(10, 5))
+
+        # GATE TOGGLE
+        gate_var = ctk.BooleanVar(value=self.config.get("gate_enabled", True))
+        ctk.CTkLabel(frame, text="Gate (coupe silences)", font=("Segoe UI", 11)).grid(row=12, column=0, padx=20, pady=5, sticky="w")
+        ctk.CTkSwitch(frame, text="", variable=gate_var, onvalue=True, offvalue=False, command=lambda: None).grid(row=12, column=1, padx=20, pady=5, sticky="w")
+
+        # GATE SENSITIVITY
+        ctk.CTkLabel(frame, text="Sensibilité gate", font=("Segoe UI", 11)).grid(row=13, column=0, padx=20, pady=5, sticky="w")
+        gate_sens_value = self.config.get("gate_sensitivity", 0.5)
+        if not isinstance(gate_sens_value, (int, float)):
+            gate_sens_value = 0.5
+        gate_sens_var = ctk.DoubleVar(value=gate_sens_value)
+        ctk.CTkSlider(frame, from_=0.1, to=1.0, number_of_steps=9, variable=gate_sens_var).grid(row=13, column=1, padx=20, pady=5, sticky="ew")
+        gate_sens_label = ctk.CTkLabel(frame, text=f"{gate_sens_value:.1f}")
+        gate_sens_label.grid(row=13, column=2, padx=5, sticky="w")
+
+        def update_gate_sens_label(val):
+            gate_sens_label.configure(text=f"{float(val):.1f}")
+        gate_sens_var.trace("w", lambda *args: update_gate_sens_label(gate_sens_var.get()))
+
+        # WHISPER VERIFICATION TOGGLE
+        whisper_var = ctk.BooleanVar(value=self.config.get("verification_enabled", True))
+        ctk.CTkLabel(frame, text="Vérif. Whisper (paroles)", font=("Segoe UI", 11)).grid(row=14, column=0, padx=20, pady=5, sticky="w")
+        ctk.CTkSwitch(frame, text="", variable=whisper_var, onvalue=True, offvalue=False).grid(row=14, column=1, padx=20, pady=5, sticky="w")
+
+        # WHISPER AUTO REGEN TOGGLE
+        regen_var = ctk.BooleanVar(value=self.config.get("verification_auto_regenerate", True))
+        ctk.CTkLabel(frame, text="Régénération auto", font=("Segoe UI", 11)).grid(row=15, column=0, padx=20, pady=5, sticky="w")
+        ctk.CTkSwitch(frame, text="", variable=regen_var, onvalue=True, offvalue=False).grid(row=15, column=1, padx=20, pady=5, sticky="w")
 
         # SEPARATOR
         sep2 = ctk.CTkFrame(frame, height=2, fg_color="#374151")
-        sep2.grid(row=10, column=0, columnspan=3, sticky="ew", padx=20, pady=15)
+        sep2.grid(row=17, column=0, columnspan=3, sticky="ew", padx=20, pady=15)
 
         # SUBTITLES SETTINGS TITLE
-        ctk.CTkLabel(frame, text="Sous-titres", font=("Segoe UI", 12, "bold")).grid(row=11, column=0, columnspan=2, pady=(10, 5))
+        ctk.CTkLabel(frame, text="Sous-titres", font=("Segoe UI", 12, "bold")).grid(row=18, column=0, columnspan=2, pady=(10, 5))
 
         # SUBTITLES STYLE
-        ctk.CTkLabel(frame, text="Style de sous-titres", font=("Segoe UI", 11)).grid(row=12, column=0, padx=20, pady=5, sticky="w")
+        ctk.CTkLabel(frame, text="Style de sous-titres", font=("Segoe UI", 11)).grid(row=19, column=0, padx=20, pady=5, sticky="w")
         sub_style_var = ctk.StringVar(value=self.config.get("subtitle_style", "1"))
-        ctk.CTkOptionMenu(frame, variable=sub_style_var, values=[
-            ("1", "Or classique"),
-            ("2", "Blanc pur"),
-            ("3", "Cyan lumineux"),
-            ("4", "Rose spirituel"),
-            ("5", "Vert emeraude"),
-            ("6", "Jaune doré")
-        ]).grid(row=12, column=1, padx=20, pady=5, sticky="w")
+        sub_style_options = ["Or classique", "Blanc pur", "Cyan lumineux", "Rose spirituel", "Vert emeraude", "Jaune doré"]
+        ctk.CTkOptionMenu(frame, variable=sub_style_var, values=sub_style_options).grid(row=19, column=1, padx=20, pady=5, sticky="w")
 
         # SUBTITLES SIZE SLIDER
-        ctk.CTkLabel(frame, text="Taille des sous-titres", font=("Segoe UI", 11)).grid(row=13, column=0, padx=20, pady=5, sticky="w")
-        sub_size_var = ctk.StringVar(value=str(self.config.get("subtitle_size", 14)))
-        sub_size_slider = ctk.CTkSlider(frame, from_=8, to=32, number_steps=24, variable=sub_size_var)
-        sub_size_slider.grid(row=13, column=1, padx=20, pady=5, sticky="ew")
-        sub_size_label = ctk.CTkLabel(frame, text=f"{int(float(sub_size_var.get()))} pt")
+        ctk.CTkLabel(frame, text="Taille des sous-titres", font=("Segoe UI", 11)).grid(row=20, column=0, padx=20, pady=5, sticky="w")
+        sub_size_value = self.config.get("subtitle_size", 14)
+        if not isinstance(sub_size_value, (int, float)):
+            sub_size_value = 14
+        sub_size_var = ctk.IntVar(value=sub_size_value)
+        sub_size_slider = ctk.CTkSlider(frame, from_=8, to=32, number_of_steps=24, variable=sub_size_var)
+        sub_size_slider.grid(row=20, column=1, padx=20, pady=5, sticky="ew")
+        sub_size_label = ctk.CTkLabel(frame, text=f"{sub_size_var.get()} pt")
         sub_size_label.grid(row=13, column=2, padx=5, sticky="w")
 
         def update_sub_size_label(val):
@@ -574,11 +687,14 @@ class StudioIAApp(ctk.CTk):
 
         # SUBTITLES POSITION (vertical margin)
         ctk.CTkLabel(frame, text="Position verticale", font=("Segoe UI", 11)).grid(row=14, column=0, padx=20, pady=5, sticky="w")
-        sub_margin_var = ctk.StringVar(value=str(self.config.get("subtitle_margin", 40)))
-        sub_margin_slider = ctk.CTkSlider(frame, from_=10, to=100, number_steps=18, variable=sub_margin_var)
-        sub_margin_slider.grid(row=14, column=1, padx=20, pady=5, sticky="ew")
-        sub_margin_label = ctk.CTkLabel(frame, text=f"{int(float(sub_margin_var.get()))} px")
-        sub_margin_label.grid(row=14, column=2, padx=5, sticky="w")
+        sub_margin_value = self.config.get("subtitle_margin", 40)
+        if not isinstance(sub_margin_value, (int, float)):
+            sub_margin_value = 40
+        sub_margin_var = ctk.IntVar(value=sub_margin_value)
+        sub_margin_slider = ctk.CTkSlider(frame, from_=10, to=100, number_of_steps=18, variable=sub_margin_var)
+        sub_margin_slider.grid(row=21, column=1, padx=20, pady=5, sticky="ew")
+        sub_margin_label = ctk.CTkLabel(frame, text=f"{sub_margin_var.get()} px")
+        sub_margin_label.grid(row=21, column=2, padx=5, sticky="w")
 
         def update_sub_margin_label(val):
             sub_margin_label.configure(text=f"{int(float(val))} px")
@@ -592,13 +708,18 @@ class StudioIAApp(ctk.CTk):
                 model_var.get(), res_var.get(),
                 float(voice_vol_var.get()), float(music_vol_var.get()),
                 float(reverb_var.get()), float(delay_var.get()), eq_var.get(),
-                sub_style_var.get(), float(sub_size_var.get()), float(sub_margin_var.get())
+                sub_style_var.get(), float(sub_size_var.get()), float(sub_margin_var.get()),
+                gate_var.get(), float(gate_sens_var.get()),
+                whisper_var.get(), regen_var.get()
             )
-        ).grid(row=15, column=0, columnspan=2, pady=20)
+        ).grid(row=22, column=0, columnspan=2, pady=20)
 
-        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).grid(row=16, column=0, columnspan=2)
+        ctk.CTkButton(frame, text="Retour", command=self.show_main_menu).grid(row=23, column=0, columnspan=2)
 
-    def _save_settings(self, model, resolution, voice_volume, music_volume, reverb, delay, eq_preset, subtitle_style="1", subtitle_size=14, subtitle_margin=40):
+    def _save_settings(self, model, resolution, voice_volume, music_volume, reverb, delay, eq_preset,
+                       subtitle_style="1", subtitle_size=14, subtitle_margin=40,
+                       gate_enabled=True, gate_sensitivity=0.5,
+                       whisper_enabled=True, regen_enabled=True):
         self.config["ia_model"] = model
         self.config["video_resolution"] = resolution
         self.config["voice_volume"] = voice_volume
@@ -609,6 +730,11 @@ class StudioIAApp(ctk.CTk):
         self.config["subtitle_style"] = subtitle_style
         self.config["subtitle_size"] = subtitle_size
         self.config["subtitle_margin"] = subtitle_margin
+        # Nettoyage audio
+        self.config["gate_enabled"] = bool(gate_enabled)
+        self.config["gate_sensitivity"] = float(gate_sensitivity)
+        self.config["verification_enabled"] = bool(whisper_enabled)
+        self.config["verification_auto_regenerate"] = bool(regen_enabled)
         self.save_config()
         self.log("Paramètres sauvegardés")
 

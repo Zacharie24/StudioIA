@@ -7,7 +7,12 @@ $config = Get-Content "C:\StudioIA\config.json" | ConvertFrom-Json
 function Log($msg, $color="Cyan") {
     $date = Get-Date -Format "HH:mm:ss"
     Write-Host "[$date] $msg" -ForegroundColor $color
-    Add-Content "$($config.logs_path)\$(Get-Date -Format 'yyyy-MM-dd').log" "[$date] $msg"
+    # Use default log path if not configured
+    $log_dir = if ($config.logs_path) { $config.logs_path } else { "C:\StudioIA\logs" }
+    $log_file = Join-Path $log_dir "$(Get-Date -Format 'yyyy-MM-dd').log"
+    # Create directory if needed
+    if (-not (Test-Path $log_dir)) { New-Item -ItemType Directory -Path $log_dir | Out-Null }
+    Add-Content $log_file "[$date] $msg"
 }
 
 function Menu($titre, $options) {
@@ -58,12 +63,20 @@ function Menu_Principal {
 # ============================================================
 function Menu_Parametres {
     Afficher_Banniere
+    $providers = $config.providers
+    $provider_plan = $providers.plan
+    $provider_chapitre = $providers.chapitre
+    $web_research = if ($config.web_research) { "ON" } else { "OFF" }
+
     $choix = Menu "PARAMETRES" ([ordered]@{
         "1" = "Changer mode : $($config.mode.ToUpper())"
         "2" = "Volume musique : $($config.music_volume)"
         "3" = "Resolution video : $($config.video_resolution)"
         "4" = "Modele IA : $($config.ia_model)"
-        "5" = "Qualite video et audio"
+        "5" = "Provider PLAN : $provider_plan"
+        "6" = "Provider CHAPITRE : $provider_chapitre"
+        "7" = "Recherche web : $web_research"
+        "8" = "Qualite video et audio"
         "0" = "Retour"
     })
 
@@ -99,6 +112,44 @@ function Menu_Parametres {
             $config | ConvertTo-Json -Depth 10 | Out-File "C:\StudioIA\config.json" -Encoding UTF8
         }
         "5" {
+            $provider_plan = Menu "PROVIDER POUR LE PLAN" ([ordered]@{
+                "1" = "local (Ollama)"
+                "2" = "huggingface (IA en ligne)"
+                "3" = "online (Tout en ligne avec recherche)"
+            })
+            switch ($provider_plan) {
+                "1" { $config.providers.plan = "local" }
+                "2" { $config.providers.plan = "huggingface" }
+                "3" { $config.providers.plan = "online" }
+            }
+            $config | ConvertTo-Json -Depth 10 | Out-File "C:\StudioIA\config.json" -Encoding UTF8
+            Log "Provider PLAN mis a jour" "Green"
+        }
+        "6" {
+            $provider_chapitre = Menu "PROVIDER POUR LES CHAPITRES" ([ordered]@{
+                "1" = "local (Ollama)"
+                "2" = "huggingface (IA en ligne)"
+                "3" = "online (Tout en ligne avec recherche)"
+            })
+            switch ($provider_chapitre) {
+                "1" { $config.providers.chapitre = "local" }
+                "2" { $config.providers.chapitre = "huggingface" }
+                "3" { $config.providers.chapitre = "online" }
+            }
+            $config | ConvertTo-Json -Depth 10 | Out-File "C:\StudioIA\config.json" -Encoding UTF8
+            Log "Provider CHAPITRE mis a jour" "Green"
+        }
+        "7" {
+            if ($config.web_research) {
+                $config.web_research = $false
+                Log "Recherche web DESACTIVEE" "Green"
+            } else {
+                $config.web_research = $true
+                Log "Recherche web ACTIVEE" "Green"
+            }
+            $config | ConvertTo-Json -Depth 10 | Out-File "C:\StudioIA\config.json" -Encoding UTF8
+        }
+        "8" {
             Write-Host "  QUALITE VIDEO :" -ForegroundColor Yellow
             Write-Host "  [1] Rapide  (CRF 28, sans zoompan)" -ForegroundColor White
             Write-Host "  [2] Normal  (CRF 23, zoompan leger)" -ForegroundColor White
@@ -109,10 +160,51 @@ function Menu_Parametres {
             Write-Host "  [1] MP3 128k  [2] AAC 192k  [3] WAV" -ForegroundColor White
             $a = Read-Host "  Audio [1]"
             if (-not $a) { $a = "1" }
+            Write-Host "  DENOISER AUDIO (XTTS) :" -ForegroundColor Yellow
+            Write-Host "  [1] OFF" -ForegroundColor White
+            Write-Host "  [2] Light  (denoiser leger)" -ForegroundColor White
+            Write-Host "  [3] Medium (denoiser standard)" -ForegroundColor White
+            Write-Host "  [4] Strong (denoiser agressif)" -ForegroundColor White
+            $d = Read-Host "  Denoiser [3]"
+            if (-not $d) { $d = "3" }
+            switch ($d) {
+                "1" { $config.denoiser_enabled = $false }
+                "2" { $config.denoiser_enabled = $true; $config.denoiser_strength = "light" }
+                "3" { $config.denoiser_enabled = $true; $config.denoiser_strength = "medium" }
+                "4" { $config.denoiser_enabled = $true; $config.denoiser_strength = "strong" }
+            }
+            Write-Host "  GATE AUDIO :" -ForegroundColor Yellow
+            Write-Host "  [1] OFF" -ForegroundColor White
+            Write-Host "  [2] ON (coupe silences)" -ForegroundColor White
+            $g = Read-Host "  Gate [2]"
+            if (-not $g) { $g = "2" }
+            $config.gate_enabled = ($g -ne "1")
+
+            if ($config.gate_enabled) {
+                $gs = Read-Host "  Sensibilite gate (0.1-1.0) [$($config.gate_sensitivity)]"
+                if ($gs) { $config.gate_sensitivity = [float]$gs }
+            }
+
+            Write-Host "  VERIFICATION WHISPER :" -ForegroundColor Yellow
+            Write-Host "  [1] OFF" -ForegroundColor White
+            Write-Host "  [2] ON (verifie les paroles)" -ForegroundColor White
+            $w = Read-Host "  Verification [2]"
+            if (-not $w) { $w = "2" }
+            $config.verification_enabled = ($w -ne "1")
+
+            if ($config.verification_enabled) {
+                Write-Host "  Regeneration auto :"
+                Write-Host "  [1] OFF (signaler seulement)"
+                Write-Host "  [2] ON (regenere automatiquement)"
+                $r = Read-Host "  Regeneration [2]"
+                if (-not $r) { $r = "2" }
+                $config.verification_auto_regenerate = ($r -ne "1")
+            }
             $z = if ($q -eq "1") {"0"} elseif ($q -eq "2") {"1"} else {"2"}
             $vcfg = @{qualite=$q; audio_fmt=$a; zoompan=$z}
             $vcfg | ConvertTo-Json | Out-File "C:\StudioIA\config_video.json" -Encoding UTF8
-            Log "Options qualite sauvegardees" "Green"
+            $config | ConvertTo-Json -Depth 10 | Out-File "C:\StudioIA\config.json" -Encoding UTF8
+            Log "Options qualite et denoiser sauvegardees" "Green"
         }
         "4" {
             $modeles = @("mistral","llama3","qwen2","gemma2")
@@ -132,8 +224,10 @@ function Menu_Parametres {
 # ============================================================
 function Continuer_Projet {
     Afficher_Banniere
+
+    # Lire tous les projets (video et shorts)
     $projets = Get-ChildItem $config.projects_path -Directory | Sort-Object LastWriteTime -Descending
-    
+
     if ($projets.Count -eq 0) {
         Log "Aucun projet trouve." "Red"
         Read-Host "  Entree pour continuer"
@@ -141,22 +235,45 @@ function Continuer_Projet {
     }
 
     Write-Host "  Projets disponibles :" -ForegroundColor Yellow
-    $liste = @()
+    $liste_paths = @()
+    $liste_shorts = @()
+    $liste_types = @()
+
     foreach ($p in $projets) {
         $pjson = "$($p.FullName)\project.json"
+        $planjson = "$($p.FullName)\plan.json"
+
+        # Detecter si c'est un projet video ou shorts
+        $est_shorts = $p.Name.StartsWith("shorts_")
+
         if (Test-Path $pjson) {
             $d = Get-Content $pjson | ConvertFrom-Json
-            $liste += $p.FullName
-            $idx = $liste.Count
+            $liste_paths += $p.FullName
+            $liste_types += "video"
+            $idx = $liste_paths.Count
             $statut_color = if ($d.statut -eq "termine") { "Green" } else { "Yellow" }
-            Write-Host "  [$idx] $($d.sujet) — $($d.statut)" -ForegroundColor $statut_color
+            Write-Host "  [$idx] [V] $($d.sujet) — $($d.statut)" -ForegroundColor $statut_color
+        } elseif (Test-Path $planjson) {
+            # C'est un projet Shorts
+            $d = Get-Content $planjson | ConvertFrom-Json
+            $liste_paths += $p.FullName
+            $liste_types += "shorts"
+            $idx = $liste_paths.Count
+            $statut_color = if ($d.statut -eq "termine") { "Green" } else { "Yellow" }
+            Write-Host "  [$idx] [S] $($d.sujet) — $($d.statut)" -ForegroundColor $statut_color
         }
     }
 
     $choix = Read-Host "  Votre choix"
     try {
-        $path = $liste[[int]$choix - 1]
-        Lancer_Pipeline $path
+        $idx = [int]$choix - 1
+        $path = $liste_paths[$idx]
+        $type = $liste_types[$idx]
+        if ($type -eq "shorts") {
+            Lancer_Pipeline_Short $path
+        } else {
+            Lancer_Pipeline $path
+        }
     } catch {
         Log "Choix invalide." "Red"
     }
@@ -220,11 +337,20 @@ function Lancer_Pipeline($project_path) {
 
     # AUDIO
     if ($data.etapes.audio -ne "termine") {
-        Log "ETAPE 2/5 : Generation audio TTS..." "Yellow"
+        Log "ETAPE 2/6 : Generation audio TTS..." "Yellow"
         python "C:\StudioIA\modules\tts\run_tts.py" $project_path
         Log "Audio termine." "Green"
     } else {
-        Log "ETAPE 2/5 : Audio deja termine." "Green"
+        Log "ETAPE 2/6 : Audio deja termine." "Green"
+    }
+
+    # MUSIQUE DE FOND (ComposIA)
+    if ($data.etapes.musique_fond -ne "termine") {
+        Log "ETAPE 3/6 : Generation musique de fond (ComposIA)..." "Yellow"
+        python "C:\StudioIA\modules\audio\composia_config.py" $project_path
+        Log "Musique termine." "Green"
+    } else {
+        Log "ETAPE 3/6 : Musique deja termine." "Green"
     }
 
     # IMAGES
@@ -238,21 +364,26 @@ function Lancer_Pipeline($project_path) {
 
     # VIDEO
     if ($data.etapes.video -ne "termine") {
-        Log "ETAPE 4/5 : Montage video..." "Yellow"
+        Log "ETAPE 5/6 : Montage video..." "Yellow"
         python "C:\StudioIA\modules\video\build_video.py" $project_path
         Log "Video terminee." "Green"
     } else {
-        Log "ETAPE 4/5 : Video deja terminee." "Green"
+        Log "ETAPE 5/6 : Video deja terminee." "Green"
     }
 
     # THUMBNAIL
     if ($data.etapes.thumbnail -ne "termine") {
-        Log "ETAPE 5/5 : Generation thumbnail..." "Yellow"
+        Log "ETAPE 6/6 : Generation thumbnail..." "Yellow"
         python "C:\StudioIA\modules\thumbnail\thumbnail_builder.py" $project_path
         Log "Thumbnail terminee." "Green"
     } else {
-        Log "ETAPE 5/5 : Thumbnail deja terminee." "Green"
+        Log "ETAPE 6/6 : Thumbnail deja terminee." "Green"
     }
+
+    # CREATION PROJET SHOTCUT
+    Log "Creation projet Shotcut..." "Yellow"
+    python "C:\StudioIA\modules\video\gen_shotcut.py" $project_path
+    Log "Projet Shotcut genere." "Green"
 
     # Marquer projet termine
     $data = Get-Content $pjson | ConvertFrom-Json
@@ -270,6 +401,52 @@ function Lancer_Pipeline($project_path) {
     $ouvrir = Read-Host "  Ouvrir le dossier export ? (o/n)"
     if ($ouvrir -eq "o") {
         Start-Process "explorer.exe" "$project_path\export"
+    }
+
+    Read-Host "  Entree pour continuer"
+}
+
+# ============================================================
+# CONTINUER PROJET SHORTS
+# ============================================================
+function Lancer_Pipeline_Short($project_path) {
+    $planjson = "$project_path\plan.json"
+    $plan = Get-Content $planjson | ConvertFrom-Json
+
+    Afficher_Banniere
+    Log "SHORTS : $($plan.sujet)" "Green"
+    Log "ID     : $($plan.id)" "Cyan"
+    Write-Host ""
+
+    # Lancer etapes selon statut
+    Write-Host ""
+    Log "=== DEMARRAGE PIPELINE SHORTS ===" "Green"
+
+    # GENERER SHORTS (gere la reprise automatiquement)
+    Log "ETAPE : Generation des Shorts..." "Yellow"
+    python "C:\StudioIA\modules\shorts\generate_shorts.py" $project_path
+    Log "Shorts termines." "Green"
+
+    # CREATION PROJET SHOTCUT
+    Log "Creation projets Shotcut..." "Yellow"
+    python "C:\StudioIA\modules\video\gen_shotcut.py" $project_path
+    Log "Projets Shotcut genes." "Green"
+
+    # Marquer projet termine
+    $plan.statut = "termine"
+    $plan | ConvertTo-Json -Depth 10 | Out-File $planjson -Encoding UTF8
+
+    Write-Host ""
+    Log "========================================" "Green"
+    Log "  SHORTS TERMINES !" "Green"
+    Log "  Dossier : $project_path\export\shorts" "Green"
+    Log "========================================" "Green"
+    Write-Host ""
+
+    # Ouvrir dossier export
+    $ouvrir = Read-Host "  Ouvrir le dossier export ? (o/n)"
+    if ($ouvrir -eq "o") {
+        Start-Process "explorer.exe" "$project_path\export\shorts"
     }
 
     Read-Host "  Entree pour continuer"
@@ -305,10 +482,18 @@ function Nouveau_Projet {
     $id = "video_" + (Get-Date -Format "yyyyMMdd_HHmmss")
     $project_path = "$($config.projects_path)\$id"
 
-    $sous_dossiers = @("chapters","audio","images\backgrounds","images\overlays","thumbnail","export")
+    # Créer la structure de dossiers
+    $sous_dossiers = @(
+        "chapters","audio","images\backgrounds","images\overlays","thumbnail",
+        "export\video","export\short","export\shorts"
+    )
     foreach ($d in $sous_dossiers) {
         New-Item -ItemType Directory -Force -Path "$project_path\$d" | Out-Null
     }
+
+    # Configurer la musique de fond ComposIA
+    Log "Configuration de la musique de fond..." "Yellow"
+    python "C:\StudioIA\modules\audio\composia_config.py" $project_path
 
     $project = @{
         id = $id
@@ -317,13 +502,14 @@ function Nouveau_Projet {
         type_contenu = $type_contenu
         statut = "en_cours"
         etapes = @{
-            script    = "en_attente"
-            chapitres = "en_attente"
-            audio     = "en_attente"
-            images    = "en_attente"
-            video     = "en_attente"
-            thumbnail = "en_attente"
-            export    = "en_attente"
+            script     = "en_attente"
+            chapitres  = "en_attente"
+            audio      = "en_attente"
+            musique_fond = "en_attente"
+            images     = "en_attente"
+            video      = "en_attente"
+            thumbnail  = "en_attente"
+            export     = "en_attente"
         }
         meta = @{ titre_youtube=""; description=""; tags=@() }
         chapitres = @()
